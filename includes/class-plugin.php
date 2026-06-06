@@ -76,7 +76,13 @@ final class Plugin {
 			'label'       => 'Stories / Reels / Shorts Cover',
 			'width'       => 1080,
 			'height'      => 1920,
-			'description' => '9:16 vertical story image.',
+			'description' => '9:16 vertical story image with title, meta, logo, border, and site URL kept inside common app overlay safe areas.',
+			'safe_area'   => array(
+				'top'    => 250,
+				'right'  => 70,
+				'bottom' => 340,
+				'left'   => 70,
+			),
 		),
 		'pinterest'  => array(
 			'label'       => 'Pinterest Pin',
@@ -650,6 +656,7 @@ final class Plugin {
 		$this->copy_cover_image( $image, $source_image, $width, $height );
 		$this->draw_gradient( $image, $width, $height, $settings['gradient_color'] );
 
+		$safe_area        = $this->get_safe_area_insets( $dimension, $width, $height );
 		$border_padding   = absint( $settings['border_padding'] );
 		$border_thickness = absint( $settings['border_thickness'] );
 		$border_radius    = absint( $settings['border_radius'] );
@@ -658,23 +665,38 @@ final class Plugin {
 		$meta_bg          = imagecolorallocatealpha( $image, 0, 0, 0, 50 );
 		$font_path        = $this->get_font_path();
 
-		$this->draw_rounded_border( $image, $border_padding, $border_padding, $width - $border_padding, $height - $border_padding, $border_radius, $border_thickness, $accent_color );
+		$frame_left   = $safe_area['left'] + $border_padding;
+		$frame_top    = $safe_area['top'] + $border_padding;
+		$frame_right  = $width - $safe_area['right'] - $border_padding;
+		$frame_bottom = $height - $safe_area['bottom'] - $border_padding;
+
+		if ( $frame_right <= $frame_left ) {
+			$frame_left  = $border_padding;
+			$frame_right = $width - $border_padding;
+		}
+
+		if ( $frame_bottom <= $frame_top ) {
+			$frame_top    = $border_padding;
+			$frame_bottom = $height - $border_padding;
+		}
+
+		$this->draw_rounded_border( $image, $frame_left, $frame_top, $frame_right, $frame_bottom, $border_radius, $border_thickness, $accent_color );
 
 		$inner_padding       = max( 24, (int) round( min( $width, $height ) * 0.035 ) );
-		$content_left        = $border_padding + $inner_padding;
-		$content_right       = $width - $border_padding - $inner_padding;
+		$content_left        = $frame_left + $inner_padding;
+		$content_right       = $frame_right - $inner_padding;
 		$content_width       = max( 1, $content_right - $content_left );
-		$meta_top            = $border_padding + $inner_padding;
+		$meta_top            = $frame_top + $inner_padding;
 		$meta_text           = $this->fit_text_to_width( $this->get_post_meta_label( $post ), $font_path, max( 14, (int) round( $width * 0.018 ) ), $content_width - 28 );
 		$meta_size           = max( 14, (int) round( $width * 0.018 ) );
 		$meta_box            = $this->measure_text_box( $meta_text, $font_path, $meta_size );
 		$meta_width          = min( $content_width, $meta_box['width'] + 28 );
 		$meta_height         = $meta_box['height'] + 16;
-		$footer_height       = $this->draw_logo_and_site_url( $image, $logo, $font_path, $settings, $width, $height, $border_padding, $inner_padding );
+		$footer_height       = $this->draw_logo_and_site_url( $image, $logo, $font_path, $settings, $width, $height, $frame_left, $frame_right, $frame_bottom, $inner_padding );
 		$title_bottom_margin = max( 18, (int) round( $height * 0.02 ) );
 		$title_bottom        = max(
 			$meta_top + $meta_height + $title_bottom_margin,
-			$height - $border_padding - $inner_padding - $footer_height - $title_bottom_margin
+			$frame_bottom - $inner_padding - $footer_height - $title_bottom_margin
 		);
 		$title_top          = $meta_top + $meta_height + max( 18, (int) round( $height * 0.02 ) );
 		$title_area_height  = max( 1, $title_bottom - $title_top );
@@ -716,6 +738,52 @@ final class Plugin {
 		}
 
 		return $image;
+	}
+
+	/**
+	 * Get the safe-area insets reserved for platform UI overlays.
+	 *
+	 * @param array<string, mixed> $dimension Target dimension.
+	 * @param int                  $width     Canvas width.
+	 * @param int                  $height    Canvas height.
+	 * @return array{top:int,right:int,bottom:int,left:int}
+	 */
+	private function get_safe_area_insets( array $dimension, int $width, int $height ): array {
+		$default_safe_area = array(
+			'top'    => 0,
+			'right'  => 0,
+			'bottom' => 0,
+			'left'   => 0,
+		);
+		$safe_area         = isset( $dimension['safe_area'] ) && is_array( $dimension['safe_area'] ) ? $dimension['safe_area'] : array();
+
+		$safe_area = wp_parse_args( $safe_area, $default_safe_area );
+		$safe_area = array_map( 'absint', $safe_area );
+
+		/**
+		 * Filters the generated-image safe area used to avoid platform overlays.
+		 *
+		 * Values are pixel insets from each canvas edge.
+		 *
+		 * @param array{top:int,right:int,bottom:int,left:int} $safe_area Safe-area insets.
+		 * @param array<string, mixed>                         $dimension Dimension config.
+		 * @param int                                          $width     Canvas width.
+		 * @param int                                          $height    Canvas height.
+		 */
+		$filtered_safe_area = apply_filters( 'wpspg_safe_area_insets', $safe_area, $dimension, $width, $height );
+		if ( is_array( $filtered_safe_area ) ) {
+			$safe_area = array_map( 'absint', wp_parse_args( $filtered_safe_area, $safe_area ) );
+		}
+
+		$max_horizontal_inset = max( 0, (int) floor( ( $width - 1 ) / 2 ) );
+		$max_vertical_inset   = max( 0, (int) floor( ( $height - 1 ) / 2 ) );
+
+		return array(
+			'top'    => min( $safe_area['top'], $max_vertical_inset ),
+			'right'  => min( $safe_area['right'], $max_horizontal_inset ),
+			'bottom' => min( $safe_area['bottom'], $max_vertical_inset ),
+			'left'   => min( $safe_area['left'], $max_horizontal_inset ),
+		);
 	}
 
 	/**
@@ -804,20 +872,22 @@ final class Plugin {
 	 * @param array         $settings       Settings.
 	 * @param int           $width          Canvas width.
 	 * @param int           $height         Canvas height.
-	 * @param int           $border_padding Border padding.
-	 * @param int           $inner_padding  Content padding inside the border.
+	 * @param int           $frame_left    Safe frame left coordinate.
+	 * @param int           $frame_right   Safe frame right coordinate.
+	 * @param int           $frame_bottom  Safe frame bottom coordinate.
+	 * @param int           $inner_padding Content padding inside the border.
 	 * @return int Reserved footer height in pixels.
 	 */
-	private function draw_logo_and_site_url( $image, $logo, string $font_path, array $settings, int $width, int $height, int $border_padding, int $inner_padding ): int {
+	private function draw_logo_and_site_url( $image, $logo, string $font_path, array $settings, int $width, int $height, int $frame_left, int $frame_right, int $frame_bottom, int $inner_padding ): int {
 		$text_color       = $this->allocate_hex_color( $image, $settings['text_color'] );
 		$font_size        = max( 14, (int) round( $width * 0.018 ) );
-		$content_left     = $border_padding + $inner_padding;
-		$content_right    = $width - $border_padding - $inner_padding;
+		$content_left     = $frame_left + $inner_padding;
+		$content_right    = $frame_right - $inner_padding;
 		$content_width    = max( 1, $content_right - $content_left );
 		$logo_max_height  = $logo ? max( 28, (int) round( $height * 0.055 ) ) : 0;
 		$text_height      = $this->get_text_height( $font_path, $font_size );
 		$footer_height    = max( $logo_max_height, $text_height ) + max( 18, (int) round( $height * 0.012 ) );
-		$footer_center_y  = $height - $border_padding - $inner_padding - (int) round( $footer_height / 2 );
+		$footer_center_y  = $frame_bottom - $inner_padding - (int) round( $footer_height / 2 );
 		$baseline_y       = $footer_center_y + (int) round( $text_height / 2 );
 		$url              = preg_replace( '#^https?://#i', '', home_url( '/' ) );
 		$url              = rtrim( (string) $url, '/' );

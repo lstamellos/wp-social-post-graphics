@@ -214,7 +214,7 @@ final class Plugin {
 						<th scope="row"><label for="wpspg_custom_font_path"><?php esc_html_e( 'Custom font file path', 'wp-social-post-graphics' ); ?></label></th>
 						<td>
 							<input type="text" id="wpspg_custom_font_path" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[custom_font_path]" value="<?php echo esc_attr( $settings['custom_font_path'] ); ?>" class="large-text" />
-							<p class="description"><?php esc_html_e( 'Optional absolute path to a .ttf or .otf file. Leave blank to use a theme font when one can be found, then the server fallback font.', 'wp-social-post-graphics' ); ?></p>
+							<p class="description"><?php esc_html_e( 'Optional absolute path to a .ttf, .otf, or .woff file. Leave blank to use a theme font when one can be found, then the server fallback font.', 'wp-social-post-graphics' ); ?></p>
 						</td>
 					</tr>
 					<tr>
@@ -266,13 +266,8 @@ final class Plugin {
 			$settings[ $color_key ] = $color ?: $defaults[ $color_key ];
 		}
 
-		$font_path = '';
 		if ( isset( $input['custom_font_path'] ) && is_scalar( $input['custom_font_path'] ) ) {
-			$font_path = $this->validate_font_path( sanitize_text_field( wp_unslash( $input['custom_font_path'] ) ) );
-		}
-
-		if ( $font_path ) {
-			$settings['custom_font_path'] = $font_path;
+			$settings['custom_font_path'] = $this->sanitize_custom_font_path( wp_unslash( $input['custom_font_path'] ) );
 		}
 
 		$settings['border_thickness'] = $this->sanitize_ranged_absint(
@@ -1029,14 +1024,18 @@ final class Plugin {
 	 * @return resource|null
 	 */
 	private function get_logo_image() {
-		$custom_logo_id = has_custom_logo() ? get_theme_mod( 'custom_logo' ) : 0;
-		$logo_path      = $custom_logo_id ? get_attached_file( $custom_logo_id ) : '';
+		$custom_logo_id = has_custom_logo() ? absint( get_theme_mod( 'custom_logo' ) ) : 0;
+		$logo_ids       = array_filter( array( $custom_logo_id, absint( get_option( 'site_icon' ) ) ) );
 
-		if ( ! $this->is_readable_image_path( $logo_path ) ) {
-			return null;
+		foreach ( $logo_ids as $logo_id ) {
+			$logo_path = get_attached_file( $logo_id );
+
+			if ( $this->is_readable_image_path( $logo_path ) ) {
+				return $this->create_image_from_file( $logo_path );
+			}
 		}
 
-		return $this->create_image_from_file( $logo_path );
+		return null;
 	}
 
 	/**
@@ -1137,11 +1136,13 @@ final class Plugin {
 	 */
 	private function draw_text( $image, string $text, int $x, int $baseline, int $font_size, int $color, string $font_path ): void {
 		if ( $font_path && function_exists( 'imagettftext' ) ) {
-			imagettftext( $image, $font_size, 0, $x, $baseline, $color, $font_path, $text );
-			return;
+			$drawn = imagettftext( $image, $font_size, 0, $x, $baseline, $color, $font_path, $text );
+			if ( false !== $drawn ) {
+				return;
+			}
 		}
 
-		imagestring( $image, 5, $x, $baseline - imagefontheight( 5 ), $text, $color );
+		$this->draw_scaled_builtin_text( $image, $text, $x, $baseline, $font_size, $color );
 	}
 
 	/**
@@ -1163,10 +1164,69 @@ final class Plugin {
 			}
 		}
 
+		$scale = $this->get_builtin_font_scale( $font_size );
+
 		return array(
-			'width'  => strlen( $text ) * imagefontwidth( 5 ),
-			'height' => imagefontheight( 5 ),
+			'width'  => (int) ceil( strlen( $text ) * imagefontwidth( 5 ) * $scale ),
+			'height' => (int) ceil( imagefontheight( 5 ) * $scale ),
 		);
+	}
+
+	/**
+	 * Draw proportionally scaled text with GD's built-in font.
+	 *
+	 * @param resource $image     Image resource.
+	 * @param string   $text      Text to draw.
+	 * @param int      $x         X coordinate.
+	 * @param int      $baseline  Text baseline Y coordinate.
+	 * @param int      $font_size Requested font size.
+	 * @param int      $color     Text color.
+	 */
+	private function draw_scaled_builtin_text( $image, string $text, int $x, int $baseline, int $font_size, int $color ): void {
+		if ( '' === $text ) {
+			return;
+		}
+
+		$font           = 5;
+		$natural_width  = max( 1, strlen( $text ) * imagefontwidth( $font ) );
+		$natural_height = imagefontheight( $font );
+		$scale          = $this->get_builtin_font_scale( $font_size );
+		$target_width  = max( 1, (int) ceil( $natural_width * $scale ) );
+		$target_height = max( 1, (int) ceil( $natural_height * $scale ) );
+		$rgb           = imagecolorsforindex( $image, $color );
+		$text_color    = imagecolorallocate( $image, $rgb['red'], $rgb['green'], $rgb['blue'] );
+
+		if ( 1.0 === $scale ) {
+			imagestring( $image, $font, $x, $baseline - $natural_height, $text, $text_color );
+			return;
+		}
+
+		$text_image = imagecreatetruecolor( $natural_width, $natural_height );
+		if ( ! $text_image ) {
+			imagestring( $image, $font, $x, $baseline - $natural_height, $text, $text_color );
+			return;
+		}
+
+		imagealphablending( $text_image, false );
+		imagesavealpha( $text_image, true );
+
+		$transparent = imagecolorallocatealpha( $text_image, 0, 0, 0, 127 );
+		imagefilledrectangle( $text_image, 0, 0, $natural_width, $natural_height, $transparent );
+
+		$source_color = imagecolorallocate( $text_image, $rgb['red'], $rgb['green'], $rgb['blue'] );
+		imagestring( $text_image, $font, 0, 0, $text, $source_color );
+
+		imagecopyresampled( $image, $text_image, $x, $baseline - $target_height, 0, 0, $target_width, $target_height, $natural_width, $natural_height );
+		imagedestroy( $text_image );
+	}
+
+	/**
+	 * Get the scale used when TrueType text is unavailable.
+	 *
+	 * @param int $font_size Requested font size.
+	 */
+	private function get_builtin_font_scale( int $font_size ): float {
+		return max( 1.0, $font_size / imagefontheight( 5 ) );
 	}
 
 	/**
@@ -1187,7 +1247,7 @@ final class Plugin {
 		$font     = '';
 
 		if ( is_string( $settings['custom_font_path'] ) ) {
-			$font = $this->validate_font_path( $settings['custom_font_path'] );
+			$font = $this->resolve_font_path( $settings['custom_font_path'] );
 		}
 
 		if ( $font ) {
@@ -1196,7 +1256,7 @@ final class Plugin {
 
 		$filtered = apply_filters( 'wpspg_font_path', '' );
 		if ( is_string( $filtered ) ) {
-			$font = $this->validate_font_path( $filtered );
+			$font = $this->resolve_font_path( $filtered );
 			if ( $font ) {
 				return $font;
 			}
@@ -1215,7 +1275,7 @@ final class Plugin {
 		);
 
 		foreach ( $fallback_fonts as $fallback ) {
-			$font = $this->validate_font_path( $fallback );
+			$font = $this->resolve_font_path( $fallback );
 			if ( $font ) {
 				return $font;
 			}
@@ -1237,7 +1297,7 @@ final class Plugin {
 		try {
 			$iterator = new RecursiveIteratorIterator( new RecursiveDirectoryIterator( $directory ) );
 			foreach ( $iterator as $file ) {
-				$font = $file->isFile() ? $this->validate_font_path( $file->getPathname() ) : '';
+				$font = $file->isFile() ? $this->resolve_font_path( $file->getPathname() ) : '';
 				if ( $font ) {
 					return $font;
 				}
@@ -1250,13 +1310,38 @@ final class Plugin {
 	}
 
 	/**
-	 * Validate that a font path points to a local, readable TrueType/OpenType file.
+	 * Sanitize the configured custom font path without converting it.
+	 *
+	 * The settings screen should preserve the administrator's path value.
+	 * Rendering-time resolution handles readability checks, WOFF conversion, and
+	 * fallback behavior so a typo does not make the setting appear unsaved.
+	 *
+	 * @param mixed $path Potential font path.
+	 */
+	private function sanitize_custom_font_path( $path ): string {
+		if ( ! is_scalar( $path ) ) {
+			return '';
+		}
+
+		$path = trim( wp_normalize_path( sanitize_text_field( (string) $path ) ) );
+		if ( '' === $path || preg_match( '#^[a-z][a-z0-9+.-]*://#i', $path ) || ! preg_match( '/\.(ttf|otf|woff)$/i', $path ) ) {
+			return '';
+		}
+
+		return $path;
+	}
+
+	/**
+	 * Resolve a local, readable font path into a font file usable by GD.
+	 *
+	 * PHP GD can render TrueType/OpenType fonts directly. WOFF files are converted
+	 * to a cached sfnt file first so theme webfont assets can also be used.
 	 *
 	 * @param string $path Potential font path.
 	 */
-	private function validate_font_path( string $path ): string {
-		$path = trim( wp_normalize_path( $path ) );
-		if ( '' === $path || ! preg_match( '/\.(ttf|otf)$/i', $path ) ) {
+	private function resolve_font_path( string $path ): string {
+		$path = $this->sanitize_custom_font_path( $path );
+		if ( '' === $path ) {
 			return '';
 		}
 
@@ -1265,7 +1350,126 @@ final class Plugin {
 			return '';
 		}
 
-		return wp_normalize_path( $real_path );
+		$real_path = wp_normalize_path( $real_path );
+		if ( preg_match( '/\.woff$/i', $real_path ) ) {
+			return $this->convert_woff_to_ttf( $real_path );
+		}
+
+		return $real_path;
+	}
+
+	/**
+	 * Convert a WOFF 1.0 font into a cached sfnt file for GD/FreeType.
+	 *
+	 * @param string $path Readable WOFF file path.
+	 */
+	private function convert_woff_to_ttf( string $path ): string {
+		$source = @file_get_contents( $path );
+		if ( false === $source || strlen( $source ) < 44 || 'wOFF' !== substr( $source, 0, 4 ) ) {
+			return '';
+		}
+
+		$header = unpack( 'Nflavor/Nlength/nnum_tables/nreserved/Ntotal_sfnt_size', substr( $source, 4, 20 ) );
+		if ( ! is_array( $header ) || 0 !== $header['reserved'] || strlen( $source ) < $header['length'] ) {
+			return '';
+		}
+
+		$num_tables = (int) $header['num_tables'];
+		if ( 0 >= $num_tables || strlen( $source ) < 44 + ( $num_tables * 20 ) ) {
+			return '';
+		}
+
+		$cache_path = $this->get_converted_font_cache_path( $path );
+		if ( is_readable( $cache_path ) ) {
+			return $cache_path;
+		}
+
+		$tables = array();
+		for ( $index = 0; $index < $num_tables; $index++ ) {
+			$entry = substr( $source, 44 + ( $index * 20 ), 20 );
+			$tag   = substr( $entry, 0, 4 );
+			$data  = unpack( 'Noffset/Ncomp_length/Norig_length/Nchecksum', substr( $entry, 4, 16 ) );
+
+			if ( ! is_array( $data ) || ! preg_match( '/^[ -~]{4}$/', $tag ) ) {
+				return '';
+			}
+
+			$offset      = (int) $data['offset'];
+			$comp_length = (int) $data['comp_length'];
+			$orig_length = (int) $data['orig_length'];
+			if ( 0 > $offset || 0 >= $comp_length || $comp_length > $orig_length || strlen( $source ) < $offset + $comp_length ) {
+				return '';
+			}
+
+			$table_data = substr( $source, $offset, $comp_length );
+			if ( $comp_length < $orig_length ) {
+				$decompressed = function_exists( 'gzuncompress' ) ? @gzuncompress( $table_data ) : false;
+				if ( false === $decompressed ) {
+					return '';
+				}
+				$table_data = $decompressed;
+			}
+
+			if ( strlen( $table_data ) !== $orig_length ) {
+				return '';
+			}
+
+			$tables[] = array(
+				'tag'      => $tag,
+				'checksum' => (int) $data['checksum'],
+				'data'     => $table_data,
+				'length'   => $orig_length,
+			);
+		}
+
+		usort(
+			$tables,
+			static function ( array $a, array $b ): int {
+				return strcmp( $a['tag'], $b['tag'] );
+			}
+		);
+
+		$max_power     = 1;
+		$entry_selector = 0;
+		while ( $max_power * 2 <= $num_tables ) {
+			$max_power *= 2;
+			$entry_selector++;
+		}
+
+		$offset       = 12 + ( $num_tables * 16 );
+		$search_range = $max_power * 16;
+		$output       = pack( 'Nnnnn', $header['flavor'], $num_tables, $search_range, $entry_selector, ( $num_tables * 16 ) - $search_range );
+		$table_data   = '';
+
+		foreach ( $tables as $table ) {
+			$output     .= $table['tag'] . pack( 'NNN', $table['checksum'], $offset, $table['length'] );
+			$padded_data = $table['data'] . str_repeat( "\0", ( 4 - ( $table['length'] % 4 ) ) % 4 );
+			$table_data .= $padded_data;
+			$offset     += strlen( $padded_data );
+		}
+
+		if ( false === @file_put_contents( $cache_path, $output . $table_data ) ) {
+			return '';
+		}
+
+		return $cache_path;
+	}
+
+	/**
+	 * Get the cache path for a converted WOFF font.
+	 *
+	 * @param string $path Source font path.
+	 */
+	private function get_converted_font_cache_path( string $path ): string {
+		$uploads = wp_get_upload_dir();
+		$base    = empty( $uploads['error'] ) ? trailingslashit( $uploads['basedir'] ) : trailingslashit( get_temp_dir() );
+		$dir     = $base . 'wp-social-post-graphics/fonts';
+
+		if ( ! wp_mkdir_p( $dir ) ) {
+			return trailingslashit( get_temp_dir() ) . 'wpspg-font-' . md5( $path . '|' . filemtime( $path ) ) . '.ttf';
+		}
+
+		return trailingslashit( $dir ) . 'wpspg-font-' . md5( $path . '|' . filemtime( $path ) ) . '.ttf';
 	}
 
 	/**

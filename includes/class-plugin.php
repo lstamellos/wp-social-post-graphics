@@ -9,7 +9,6 @@ namespace WPSocialPostGraphics;
 
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
-
 use WP_Post;
 use WP_Query;
 
@@ -39,6 +38,11 @@ final class Plugin {
 	 * Notice transient prefix.
 	 */
 	private const NOTICE_PREFIX = 'wpspg_notice_';
+
+	/**
+	 * Maximum source image size in bytes before generation is refused.
+	 */
+	private const MAX_SOURCE_IMAGE_BYTES = 25 * 1024 * 1024;
 
 	/**
 	 * Available social media dimensions.
@@ -256,17 +260,36 @@ final class Plugin {
 		}
 
 		foreach ( array( 'text_color', 'accent_color', 'gradient_color' ) as $color_key ) {
-			$settings[ $color_key ] = sanitize_hex_color( $input[ $color_key ] ?? '' ) ?: $defaults[ $color_key ];
+			$raw_color = $input[ $color_key ] ?? '';
+			$color     = is_scalar( $raw_color ) ? sanitize_hex_color( wp_unslash( $raw_color ) ) : '';
+
+			$settings[ $color_key ] = $color ?: $defaults[ $color_key ];
 		}
 
-		$font_path = isset( $input['custom_font_path'] ) ? sanitize_text_field( wp_unslash( $input['custom_font_path'] ) ) : '';
-		if ( $font_path && preg_match( '/\.(ttf|otf)$/i', $font_path ) && file_exists( $font_path ) ) {
+		$font_path = '';
+		if ( isset( $input['custom_font_path'] ) && is_scalar( $input['custom_font_path'] ) ) {
+			$font_path = $this->validate_font_path( sanitize_text_field( wp_unslash( $input['custom_font_path'] ) ) );
+		}
+
+		if ( $font_path ) {
 			$settings['custom_font_path'] = $font_path;
 		}
 
-		$settings['border_thickness'] = min( 20, max( 0, absint( $input['border_thickness'] ?? $defaults['border_thickness'] ) ) );
-		$settings['border_padding']   = min( 120, max( 0, absint( $input['border_padding'] ?? $defaults['border_padding'] ) ) );
-		$settings['border_radius']    = min( 120, max( 0, absint( $input['border_radius'] ?? $defaults['border_radius'] ) ) );
+		$settings['border_thickness'] = $this->sanitize_ranged_absint(
+			$input['border_thickness'] ?? $defaults['border_thickness'],
+			0,
+			20
+		);
+		$settings['border_padding']   = $this->sanitize_ranged_absint(
+			$input['border_padding'] ?? $defaults['border_padding'],
+			0,
+			120
+		);
+		$settings['border_radius']    = $this->sanitize_ranged_absint(
+			$input['border_radius'] ?? $defaults['border_radius'],
+			0,
+			120
+		);
 
 		return $settings;
 	}
@@ -314,7 +337,7 @@ final class Plugin {
 	public function render_submitbox_button(): void {
 		global $post;
 
-		if ( ! $post instanceof WP_Post || ! in_array( get_post_type( $post ), $this->get_supported_post_types(), true ) ) {
+		if ( ! $post instanceof WP_Post || ! $this->is_supported_post_type( get_post_type( $post ) ) ) {
 			return;
 		}
 
@@ -347,7 +370,7 @@ final class Plugin {
 			return;
 		}
 
-		$post_id = isset( $_GET['post'] ) ? absint( $_GET['post'] ) : 0;
+		$post_id = $this->get_request_absint( $_GET['post'] ?? 0 );
 		wp_enqueue_script(
 			'wpspg-admin',
 			WPSPG_URL . 'assets/js/admin.js',
@@ -370,9 +393,9 @@ final class Plugin {
 	 * Handle manual generation requests.
 	 */
 	public function handle_generate_request(): void {
-		$post_id = isset( $_GET['post_id'] ) ? absint( $_GET['post_id'] ) : 0;
+		$post_id = $this->get_request_absint( $_GET['post_id'] ?? 0 );
 
-		if ( ! $post_id || ! current_user_can( 'edit_post', $post_id ) ) {
+		if ( ! $this->current_user_can_generate_for_post( $post_id ) ) {
 			wp_die( esc_html__( 'You are not allowed to generate graphics for this post.', 'wp-social-post-graphics' ) );
 		}
 
@@ -397,7 +420,7 @@ final class Plugin {
 			return;
 		}
 
-		if ( ! in_array( $post->post_type, $this->get_supported_post_types(), true ) ) {
+		if ( ! $this->is_supported_post_type( $post->post_type ) ) {
 			return;
 		}
 
@@ -454,8 +477,8 @@ final class Plugin {
 			return;
 		}
 
-		$post_id = isset( $_GET['wpspg_post'] ) ? absint( $_GET['wpspg_post'] ) : 0;
-		if ( ! $post_id ) {
+		$post_id = $this->get_request_absint( $_GET['wpspg_post'] ?? 0 );
+		if ( ! $this->current_user_can_view_generated_for_post( $post_id ) ) {
 			return;
 		}
 
@@ -479,8 +502,8 @@ final class Plugin {
 	 * @return array<string, mixed>
 	 */
 	public function filter_generated_media_grid( array $query ): array {
-		$post_id = isset( $_REQUEST['query']['wpspg_post'] ) ? absint( $_REQUEST['query']['wpspg_post'] ) : 0;
-		if ( ! $post_id ) {
+		$post_id = $this->get_request_absint( $_REQUEST['query']['wpspg_post'] ?? 0 );
+		if ( ! $this->current_user_can_view_generated_for_post( $post_id ) ) {
 			return $query;
 		}
 
@@ -525,8 +548,14 @@ final class Plugin {
 		}
 
 		$source_path = get_attached_file( $thumbnail_id );
-		if ( ! $source_path || ! file_exists( $source_path ) ) {
+		if ( ! $this->is_readable_image_path( $source_path ) ) {
 			$result['errors'][] = esc_html__( 'The featured image file could not be found.', 'wp-social-post-graphics' );
+			return $result;
+		}
+
+		$max_source_bytes = (int) apply_filters( 'wpspg_max_source_image_bytes', self::MAX_SOURCE_IMAGE_BYTES, $post_id );
+		if ( $max_source_bytes > 0 && filesize( $source_path ) > $max_source_bytes ) {
+			$result['errors'][] = esc_html__( 'The featured image file is too large to process safely.', 'wp-social-post-graphics' );
 			return $result;
 		}
 
@@ -811,6 +840,8 @@ final class Plugin {
 		$filetype = wp_check_filetype( $filename, null );
 
 		if ( $existing ) {
+			update_attached_file( $existing, $file_path );
+			$this->refresh_attachment_metadata( $existing, $file_path );
 			update_post_meta( $existing, self::DIMENSION_META, $dimension_key );
 			return $existing;
 		}
@@ -832,9 +863,7 @@ final class Plugin {
 			return 0;
 		}
 
-		require_once ABSPATH . 'wp-admin/includes/image.php';
-		$metadata = wp_generate_attachment_metadata( $attachment_id, $file_path );
-		wp_update_attachment_metadata( $attachment_id, $metadata );
+		$this->refresh_attachment_metadata( $attachment_id, $file_path );
 		update_post_meta( $attachment_id, self::GENERATED_FOR_META, $post_id );
 		update_post_meta( $attachment_id, self::DIMENSION_META, $dimension_key );
 
@@ -866,7 +895,13 @@ final class Plugin {
 	 */
 	private function get_generate_url( int $post_id ): string {
 		return wp_nonce_url(
-			admin_url( 'admin-post.php?action=wpspg_generate&post_id=' . $post_id ),
+			add_query_arg(
+				array(
+					'action'  => 'wpspg_generate',
+					'post_id' => absint( $post_id ),
+				),
+				admin_url( 'admin-post.php' )
+			),
 			'wpspg_generate_' . $post_id
 		);
 	}
@@ -877,7 +912,28 @@ final class Plugin {
 	 * @param int $post_id Source post ID.
 	 */
 	private function get_media_library_url( int $post_id ): string {
-		return admin_url( 'upload.php?wpspg_post=' . $post_id . '&mode=list' );
+		return add_query_arg(
+			array(
+				'wpspg_post' => absint( $post_id ),
+				'mode'       => 'list',
+			),
+			admin_url( 'upload.php' )
+		);
+	}
+
+	/**
+	 * Regenerate attachment metadata after writing a generated image file.
+	 *
+	 * @param int    $attachment_id Attachment ID.
+	 * @param string $file_path     Image file path.
+	 */
+	private function refresh_attachment_metadata( int $attachment_id, string $file_path ): void {
+		require_once ABSPATH . 'wp-admin/includes/image.php';
+
+		$metadata = wp_generate_attachment_metadata( $attachment_id, $file_path );
+		if ( is_array( $metadata ) ) {
+			wp_update_attachment_metadata( $attachment_id, $metadata );
+		}
 	}
 
 	/**
@@ -896,7 +952,7 @@ final class Plugin {
 			self::NOTICE_PREFIX . $user_id,
 			array(
 				'count'  => absint( $result['count'] ?? 0 ),
-				'errors' => $result['errors'] ?? array(),
+				'errors' => array_map( 'sanitize_text_field', $result['errors'] ?? array() ),
 				'url'    => $this->get_media_library_url( $post_id ),
 			),
 			60
@@ -916,6 +972,7 @@ final class Plugin {
 				'post_status'    => 'inherit',
 				'posts_per_page' => -1,
 				'fields'         => 'ids',
+				'no_found_rows'  => true,
 				'meta_key'       => self::GENERATED_FOR_META,
 				'meta_value'     => $post_id,
 			)
@@ -937,6 +994,7 @@ final class Plugin {
 				'post_status'    => 'inherit',
 				'posts_per_page' => 1,
 				'fields'         => 'ids',
+				'no_found_rows'  => true,
 				'meta_query'     => array(
 					array(
 						'key'   => self::GENERATED_FOR_META,
@@ -974,7 +1032,7 @@ final class Plugin {
 		$custom_logo_id = has_custom_logo() ? get_theme_mod( 'custom_logo' ) : 0;
 		$logo_path      = $custom_logo_id ? get_attached_file( $custom_logo_id ) : '';
 
-		if ( ! $logo_path || ! file_exists( $logo_path ) ) {
+		if ( ! $this->is_readable_image_path( $logo_path ) ) {
 			return null;
 		}
 
@@ -988,6 +1046,10 @@ final class Plugin {
 	 * @return resource|null
 	 */
 	private function create_image_from_file( string $path ) {
+		if ( ! $this->is_readable_image_path( $path ) ) {
+			return null;
+		}
+
 		$info = getimagesize( $path );
 		if ( ! $info ) {
 			return null;
@@ -1008,6 +1070,26 @@ final class Plugin {
 			default:
 				return null;
 		}
+	}
+
+	/**
+	 * Validate that a path points to a local, readable image file supported by GD.
+	 *
+	 * @param mixed $path Potential image path.
+	 */
+	private function is_readable_image_path( $path ): bool {
+		if ( ! is_string( $path ) || '' === $path ) {
+			return false;
+		}
+
+		$real_path = realpath( $path );
+		if ( ! $real_path || ! is_file( $real_path ) || ! is_readable( $real_path ) ) {
+			return false;
+		}
+
+		$filetype = wp_check_filetype( $real_path );
+
+		return in_array( $filetype['type'], array( 'image/jpeg', 'image/png', 'image/gif' ), true );
 	}
 
 	/**
@@ -1102,15 +1184,22 @@ final class Plugin {
 	 */
 	private function get_font_path(): string {
 		$settings = $this->get_settings();
-		$font     = $settings['custom_font_path'];
+		$font     = '';
 
-		if ( $font && file_exists( $font ) ) {
+		if ( is_string( $settings['custom_font_path'] ) ) {
+			$font = $this->validate_font_path( $settings['custom_font_path'] );
+		}
+
+		if ( $font ) {
 			return $font;
 		}
 
 		$filtered = apply_filters( 'wpspg_font_path', '' );
-		if ( is_string( $filtered ) && $filtered && file_exists( $filtered ) ) {
-			return $filtered;
+		if ( is_string( $filtered ) ) {
+			$font = $this->validate_font_path( $filtered );
+			if ( $font ) {
+				return $font;
+			}
 		}
 
 		foreach ( array( get_stylesheet_directory(), get_template_directory() ) as $theme_dir ) {
@@ -1120,9 +1209,15 @@ final class Plugin {
 			}
 		}
 
-		foreach ( array( '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', '/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf' ) as $fallback ) {
-			if ( file_exists( $fallback ) ) {
-				return $fallback;
+		$fallback_fonts = array(
+			'/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
+			'/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf',
+		);
+
+		foreach ( $fallback_fonts as $fallback ) {
+			$font = $this->validate_font_path( $fallback );
+			if ( $font ) {
+				return $font;
 			}
 		}
 
@@ -1142,8 +1237,9 @@ final class Plugin {
 		try {
 			$iterator = new RecursiveIteratorIterator( new RecursiveDirectoryIterator( $directory ) );
 			foreach ( $iterator as $file ) {
-				if ( $file->isFile() && preg_match( '/\.(ttf|otf)$/i', $file->getPathname() ) ) {
-					return $file->getPathname();
+				$font = $file->isFile() ? $this->validate_font_path( $file->getPathname() ) : '';
+				if ( $font ) {
+					return $font;
 				}
 			}
 		} catch ( \UnexpectedValueException $exception ) {
@@ -1151,6 +1247,82 @@ final class Plugin {
 		}
 
 		return '';
+	}
+
+	/**
+	 * Validate that a font path points to a local, readable TrueType/OpenType file.
+	 *
+	 * @param string $path Potential font path.
+	 */
+	private function validate_font_path( string $path ): string {
+		$path = trim( wp_normalize_path( $path ) );
+		if ( '' === $path || ! preg_match( '/\.(ttf|otf)$/i', $path ) ) {
+			return '';
+		}
+
+		$real_path = realpath( $path );
+		if ( ! $real_path || ! is_file( $real_path ) || ! is_readable( $real_path ) ) {
+			return '';
+		}
+
+		return wp_normalize_path( $real_path );
+	}
+
+	/**
+	 * Read an integer from request data without accepting arrays or objects.
+	 *
+	 * @param mixed $value Request value.
+	 */
+	private function get_request_absint( $value ): int {
+		if ( ! is_scalar( $value ) ) {
+			return 0;
+		}
+
+		return absint( wp_unslash( $value ) );
+	}
+
+	/**
+	 * Sanitize an integer value and clamp it to a range.
+	 *
+	 * @param mixed $value Raw value.
+	 * @param int   $min   Minimum accepted value.
+	 * @param int   $max   Maximum accepted value.
+	 */
+	private function sanitize_ranged_absint( $value, int $min, int $max ): int {
+		return min( $max, max( $min, $this->get_request_absint( $value ) ) );
+	}
+
+	/**
+	 * Check whether the current user can manually generate graphics for a post.
+	 *
+	 * @param int $post_id Source post ID.
+	 */
+	private function current_user_can_generate_for_post( int $post_id ): bool {
+		$post = $post_id ? get_post( $post_id ) : null;
+
+		return $post instanceof WP_Post
+			&& $this->is_supported_post_type( $post->post_type )
+			&& current_user_can( 'edit_post', $post_id );
+	}
+
+	/**
+	 * Check whether the current user can view generated graphics for a post.
+	 *
+	 * @param int $post_id Source post ID.
+	 */
+	private function current_user_can_view_generated_for_post( int $post_id ): bool {
+		$post = $post_id ? get_post( $post_id ) : null;
+
+		return $post instanceof WP_Post && current_user_can( 'edit_post', $post_id );
+	}
+
+	/**
+	 * Check whether a post type supports social graphic generation.
+	 *
+	 * @param string $post_type Post type name.
+	 */
+	private function is_supported_post_type( string $post_type ): bool {
+		return in_array( $post_type, $this->get_supported_post_types(), true );
 	}
 
 	/**

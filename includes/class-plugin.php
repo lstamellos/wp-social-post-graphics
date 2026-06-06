@@ -266,13 +266,8 @@ final class Plugin {
 			$settings[ $color_key ] = $color ?: $defaults[ $color_key ];
 		}
 
-		$font_path = '';
 		if ( isset( $input['custom_font_path'] ) && is_scalar( $input['custom_font_path'] ) ) {
-			$font_path = $this->validate_font_path( sanitize_text_field( wp_unslash( $input['custom_font_path'] ) ) );
-		}
-
-		if ( $font_path ) {
-			$settings['custom_font_path'] = $font_path;
+			$settings['custom_font_path'] = $this->sanitize_custom_font_path( wp_unslash( $input['custom_font_path'] ) );
 		}
 
 		$settings['border_thickness'] = $this->sanitize_ranged_absint(
@@ -1252,7 +1247,7 @@ final class Plugin {
 		$font     = '';
 
 		if ( is_string( $settings['custom_font_path'] ) ) {
-			$font = $this->validate_font_path( $settings['custom_font_path'] );
+			$font = $this->resolve_font_path( $settings['custom_font_path'] );
 		}
 
 		if ( $font ) {
@@ -1261,7 +1256,7 @@ final class Plugin {
 
 		$filtered = apply_filters( 'wpspg_font_path', '' );
 		if ( is_string( $filtered ) ) {
-			$font = $this->validate_font_path( $filtered );
+			$font = $this->resolve_font_path( $filtered );
 			if ( $font ) {
 				return $font;
 			}
@@ -1280,7 +1275,7 @@ final class Plugin {
 		);
 
 		foreach ( $fallback_fonts as $fallback ) {
-			$font = $this->validate_font_path( $fallback );
+			$font = $this->resolve_font_path( $fallback );
 			if ( $font ) {
 				return $font;
 			}
@@ -1302,7 +1297,7 @@ final class Plugin {
 		try {
 			$iterator = new RecursiveIteratorIterator( new RecursiveDirectoryIterator( $directory ) );
 			foreach ( $iterator as $file ) {
-				$font = $file->isFile() ? $this->validate_font_path( $file->getPathname() ) : '';
+				$font = $file->isFile() ? $this->resolve_font_path( $file->getPathname() ) : '';
 				if ( $font ) {
 					return $font;
 				}
@@ -1315,16 +1310,38 @@ final class Plugin {
 	}
 
 	/**
-	 * Validate that a font path points to a local, readable font file usable by GD.
+	 * Sanitize the configured custom font path without converting it.
+	 *
+	 * The settings screen should preserve the administrator's path value.
+	 * Rendering-time resolution handles readability checks, WOFF conversion, and
+	 * fallback behavior so a typo does not make the setting appear unsaved.
+	 *
+	 * @param mixed $path Potential font path.
+	 */
+	private function sanitize_custom_font_path( $path ): string {
+		if ( ! is_scalar( $path ) ) {
+			return '';
+		}
+
+		$path = trim( wp_normalize_path( sanitize_text_field( (string) $path ) ) );
+		if ( '' === $path || preg_match( '#^[a-z][a-z0-9+.-]*://#i', $path ) || ! preg_match( '/\.(ttf|otf|woff)$/i', $path ) ) {
+			return '';
+		}
+
+		return $path;
+	}
+
+	/**
+	 * Resolve a local, readable font path into a font file usable by GD.
 	 *
 	 * PHP GD can render TrueType/OpenType fonts directly. WOFF files are converted
 	 * to a cached sfnt file first so theme webfont assets can also be used.
 	 *
 	 * @param string $path Potential font path.
 	 */
-	private function validate_font_path( string $path ): string {
-		$path = trim( wp_normalize_path( $path ) );
-		if ( '' === $path || ! preg_match( '/\.(ttf|otf|woff)$/i', $path ) ) {
+	private function resolve_font_path( string $path ): string {
+		$path = $this->sanitize_custom_font_path( $path );
+		if ( '' === $path ) {
 			return '';
 		}
 

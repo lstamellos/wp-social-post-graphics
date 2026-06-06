@@ -1,0 +1,13 @@
+.git/
+.github/
+.gitignore
+.distignore
+.DS_Store
+Thumbs.db
+node_modules/
+vendor/
+build/
+dist/
+*.log
+.env
+.env.*

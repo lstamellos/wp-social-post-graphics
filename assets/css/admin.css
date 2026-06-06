@@ -1,0 +1,19 @@
+.wpspg-generated-list {
+	list-style: disc;
+	margin-left: 18px;
+}
+
+.wpspg-submitbox-action .wpspg-generate-button {
+	margin-top: 4px;
+}
+
+.wpspg-editor-generate-button {
+	margin-right: 8px;
+	text-decoration: none;
+}
+
+.wpspg-settings-table th:first-child,
+.wpspg-settings-table td:first-child {
+	text-align: center;
+	width: 90px;
+}

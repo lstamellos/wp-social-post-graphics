@@ -1,0 +1,52 @@
+=== WP Social Post Graphics ===
+Contributors: wp-social-post-graphics
+Tags: social media, images, open graph, posts, sharing
+Requires at least: 6.0
+Tested up to: 6.8
+Requires PHP: 7.4
+Stable tag: 0.1.0
+License: GPL-3.0-or-later
+License URI: https://www.gnu.org/licenses/gpl-3.0.html
+
+Generate branded social media graphics from each post's featured image.
+
+== Description ==
+
+WP Social Post Graphics generates share-ready images for common social media dimensions using each post's featured image, title, category, date, site logo, and site address.
+
+The generated artwork includes a dark bottom-to-transparent top gradient for title readability, a rounded inset border, a top-left category/date meta box, the website logo on the bottom-left border, and the site address on the bottom-right border.
+
+The first release includes:
+
+* Automatic generation when new posts are published.
+* Manual editor buttons for older published posts.
+* A filtered Media Library view containing all generated graphics for the post.
+* Common social dimensions: Open Graph/Facebook/LinkedIn, X/Twitter landscape, square, portrait, stories, and Pinterest pin.
+* Minimal settings for dimensions, colors, custom font path, border thickness, border padding, and border radius.
+* Uninstall cleanup for plugin-owned post metadata.
+
+== Installation ==
+
+1. Upload the plugin folder to `/wp-content/plugins/`.
+2. Activate **WP Social Post Graphics** from the WordPress Plugins screen.
+3. Configure the plugin under **Settings → Social Post Graphics**.
+4. Publish a post with a featured image, or regenerate graphics from an older post editor screen.
+
+== Frequently Asked Questions ==
+
+= Does this generate images automatically? =
+
+Yes. Graphics are generated when a supported post type is first published. Editors can also regenerate graphics manually from the post editor.
+
+= What image dimensions can be generated? =
+
+The plugin can generate Open Graph/Facebook/LinkedIn landscape, X/Twitter landscape, square, portrait, story, and Pinterest pin dimensions. Site owners can disable dimensions they do not need.
+
+= Which font is used? =
+
+The generator uses a configured custom font path when provided, otherwise it attempts to locate a font in the active theme before falling back to a server font.
+
+== Changelog ==
+
+= 0.1.0 =
+* Initial WordPress plugin scaffold with social graphic generation.

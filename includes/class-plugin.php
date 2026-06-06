@@ -660,32 +660,60 @@ final class Plugin {
 
 		$this->draw_rounded_border( $image, $border_padding, $border_padding, $width - $border_padding, $height - $border_padding, $border_radius, $border_thickness, $accent_color );
 
-		$inner_padding = max( 24, (int) round( min( $width, $height ) * 0.035 ) );
-		$content_left  = $border_padding + $inner_padding;
-		$content_right = $width - $border_padding - $inner_padding;
-		$meta_top      = $border_padding + $inner_padding;
-		$meta_text     = $this->get_post_meta_label( $post );
-		$meta_size     = max( 14, (int) round( $width * 0.018 ) );
-		$meta_box      = $this->measure_text_box( $meta_text, $font_path, $meta_size );
-		$meta_width    = min( $content_right - $content_left, $meta_box['width'] + 28 );
-		$meta_height   = $meta_box['height'] + 16;
+		$inner_padding       = max( 24, (int) round( min( $width, $height ) * 0.035 ) );
+		$content_left        = $border_padding + $inner_padding;
+		$content_right       = $width - $border_padding - $inner_padding;
+		$content_width       = max( 1, $content_right - $content_left );
+		$meta_top            = $border_padding + $inner_padding;
+		$meta_text           = $this->fit_text_to_width( $this->get_post_meta_label( $post ), $font_path, max( 14, (int) round( $width * 0.018 ) ), $content_width - 28 );
+		$meta_size           = max( 14, (int) round( $width * 0.018 ) );
+		$meta_box            = $this->measure_text_box( $meta_text, $font_path, $meta_size );
+		$meta_width          = min( $content_width, $meta_box['width'] + 28 );
+		$meta_height         = $meta_box['height'] + 16;
+		$footer_height       = $this->draw_logo_and_site_url( $image, $logo, $font_path, $settings, $width, $height, $border_padding, $inner_padding );
+		$title_bottom_margin = max( 18, (int) round( $height * 0.02 ) );
+		$title_bottom        = max(
+			$meta_top + $meta_height + $title_bottom_margin,
+			$height - $border_padding - $inner_padding - $footer_height - $title_bottom_margin
+		);
+		$title_top          = $meta_top + $meta_height + max( 18, (int) round( $height * 0.02 ) );
+		$title_area_height  = max( 1, $title_bottom - $title_top );
 
 		imagefilledrectangle( $image, $content_left, $meta_top, $content_left + $meta_width, $meta_top + $meta_height, $meta_bg );
 		$this->draw_text( $image, $meta_text, $content_left + 14, $meta_top + $meta_height - 11, $meta_size, $text_color, $font_path );
 
-		$title      = get_the_title( $post );
-		$title_size = max( 34, (int) round( $width * 0.056 ) );
-		$line_gap   = max( 10, (int) round( $title_size * 0.24 ) );
-		$max_title_width = $content_right - $content_left;
-		$lines = $this->wrap_text( $title, $font_path, $title_size, $max_title_width );
-		$line_height = $this->get_text_height( $font_path, $title_size ) + $line_gap;
-		$title_y = $height - $border_padding - $inner_padding - ( count( $lines ) * $line_height );
+		$title          = trim( get_the_title( $post ) );
+		$title          = '' === $title ? esc_html__( 'Untitled', 'wp-social-post-graphics' ) : $title;
+		$title_size     = max( 24, (int) round( $width * 0.056 ) );
+		$min_title_size = max( 18, (int) round( min( $width, $height ) * 0.035 ) );
+		$lines          = array();
+		$line_height    = 0;
 
+		while ( $title_size >= $min_title_size ) {
+			$line_gap    = max( 6, (int) round( $title_size * 0.22 ) );
+			$lines       = $this->wrap_text( $title, $font_path, $title_size, $content_width );
+			$line_height = $this->get_text_height( $font_path, $title_size ) + $line_gap;
+
+			if ( count( $lines ) * $line_height <= $title_area_height || $title_size === $min_title_size ) {
+				break;
+			}
+
+			$title_size -= 2;
+		}
+
+		$max_title_lines  = max( 1, (int) floor( $title_area_height / max( 1, $line_height ) ) );
+		$title_was_clipped = count( $lines ) > $max_title_lines;
+		$lines            = array_slice( $lines, 0, $max_title_lines );
+		if ( $lines ) {
+			$last_index = count( $lines ) - 1;
+			$last_line  = $title_was_clipped ? $lines[ $last_index ] . '…' : $lines[ $last_index ];
+			$lines[ $last_index ] = $this->fit_text_to_width( $last_line, $font_path, $title_size, $content_width );
+		}
+
+		$title_y = max( $title_top, $title_bottom - ( count( $lines ) * $line_height ) );
 		foreach ( $lines as $index => $line ) {
 			$this->draw_text( $image, $line, $content_left, $title_y + ( $index * $line_height ) + $this->get_text_height( $font_path, $title_size ), $title_size, $text_color, $font_path );
 		}
-
-		$this->draw_logo_and_site_url( $image, $logo, $font_path, $settings, $width, $height, $border_padding, $border_thickness );
 
 		return $image;
 	}
@@ -768,42 +796,59 @@ final class Plugin {
 	}
 
 	/**
-	 * Draw the logo and site URL over the bottom border.
+	 * Draw the logo and site URL inside the generated graphic.
 	 *
-	 * @param resource      $image            Image resource.
-	 * @param resource|null $logo             Logo resource.
-	 * @param string        $font_path        Font path.
-	 * @param array         $settings         Settings.
-	 * @param int           $width            Canvas width.
-	 * @param int           $height           Canvas height.
-	 * @param int           $border_padding   Border padding.
-	 * @param int           $border_thickness Border thickness.
+	 * @param resource      $image          Image resource.
+	 * @param resource|null $logo           Logo resource.
+	 * @param string        $font_path      Font path.
+	 * @param array         $settings       Settings.
+	 * @param int           $width          Canvas width.
+	 * @param int           $height         Canvas height.
+	 * @param int           $border_padding Border padding.
+	 * @param int           $inner_padding  Content padding inside the border.
+	 * @return int Reserved footer height in pixels.
 	 */
-	private function draw_logo_and_site_url( $image, $logo, string $font_path, array $settings, int $width, int $height, int $border_padding, int $border_thickness ): void {
-		$text_color = $this->allocate_hex_color( $image, $settings['text_color'] );
-		$font_size  = max( 14, (int) round( $width * 0.018 ) );
-		$baseline_y = $height - $border_padding + (int) round( $this->get_text_height( $font_path, $font_size ) / 2 );
-		$url        = preg_replace( '#^https?://#i', '', home_url( '/' ) );
-		$url        = rtrim( (string) $url, '/' );
-		$url_width  = $this->measure_text_box( $url, $font_path, $font_size )['width'];
-		$url_x      = $width - $border_padding - max( 24, (int) round( $width * 0.02 ) ) - $url_width;
+	private function draw_logo_and_site_url( $image, $logo, string $font_path, array $settings, int $width, int $height, int $border_padding, int $inner_padding ): int {
+		$text_color       = $this->allocate_hex_color( $image, $settings['text_color'] );
+		$font_size        = max( 14, (int) round( $width * 0.018 ) );
+		$content_left     = $border_padding + $inner_padding;
+		$content_right    = $width - $border_padding - $inner_padding;
+		$content_width    = max( 1, $content_right - $content_left );
+		$logo_max_height  = $logo ? max( 28, (int) round( $height * 0.055 ) ) : 0;
+		$text_height      = $this->get_text_height( $font_path, $font_size );
+		$footer_height    = max( $logo_max_height, $text_height ) + max( 18, (int) round( $height * 0.012 ) );
+		$footer_center_y  = $height - $border_padding - $inner_padding - (int) round( $footer_height / 2 );
+		$baseline_y       = $footer_center_y + (int) round( $text_height / 2 );
+		$url              = preg_replace( '#^https?://#i', '', home_url( '/' ) );
+		$url              = rtrim( (string) $url, '/' );
+		$url              = '' === $url ? wp_parse_url( home_url( '/' ), PHP_URL_HOST ) : $url;
+		$url              = $this->fit_text_to_width( (string) $url, $font_path, $font_size, $content_width );
+		$url_width        = $this->measure_text_box( $url, $font_path, $font_size )['width'];
+		$url_x            = max( $content_left, $content_right - $url_width );
 
-		$this->clear_border_behind_label( $image, $url_x - 10, $height - $border_padding - 18, $width - $border_padding - 10, $height - $border_padding + 18 );
+		$this->clear_border_behind_label( $image, $url_x - 10, $baseline_y - $text_height - 8, $url_x + $url_width + 10, $baseline_y + 8 );
 		$this->draw_text( $image, $url, $url_x, $baseline_y, $font_size, $text_color, $font_path );
 
 		if ( ! $logo ) {
-			return;
+			return $footer_height;
 		}
 
-		$logo_max_height = max( 28, (int) round( $height * 0.055 ) );
-		$logo_width      = imagesx( $logo );
-		$logo_height     = imagesy( $logo );
-		$scaled_width    = (int) round( $logo_width * ( $logo_max_height / $logo_height ) );
-		$logo_x          = $border_padding + max( 24, (int) round( $width * 0.02 ) );
-		$logo_y          = $height - $border_padding - (int) round( $logo_max_height / 2 );
+		$logo_width     = imagesx( $logo );
+		$logo_height    = imagesy( $logo );
+		$scaled_width   = (int) round( $logo_width * ( $logo_max_height / max( 1, $logo_height ) ) );
+		$max_logo_width = max( 1, $content_width - $url_width - $inner_padding );
+		if ( $scaled_width > $max_logo_width ) {
+			$logo_max_height = max( 1, (int) round( $logo_max_height * ( $max_logo_width / $scaled_width ) ) );
+			$scaled_width    = $max_logo_width;
+		}
+
+		$logo_x = $content_left;
+		$logo_y = $footer_center_y - (int) round( $logo_max_height / 2 );
 
 		$this->clear_border_behind_label( $image, $logo_x - 10, $logo_y - 10, $logo_x + $scaled_width + 10, $logo_y + $logo_max_height + 10 );
 		imagecopyresampled( $image, $logo, $logo_x, $logo_y, 0, 0, $scaled_width, $logo_max_height, $logo_width, $logo_height );
+
+		return $footer_height;
 	}
 
 	/**
@@ -1102,6 +1147,7 @@ final class Plugin {
 	 */
 	private function wrap_text( string $text, string $font_path, int $font_size, int $max_width ): array {
 		$words = preg_split( '/\s+/', trim( $text ) );
+		$words = is_array( $words ) ? array_filter( $words, 'strlen' ) : array();
 		$lines = array();
 		$line  = '';
 
@@ -1112,15 +1158,42 @@ final class Plugin {
 				continue;
 			}
 
-			$lines[] = $line;
+			$lines[] = $this->fit_text_to_width( $line, $font_path, $font_size, $max_width );
 			$line    = $word;
 		}
 
 		if ( '' !== $line ) {
-			$lines[] = $line;
+			$lines[] = $this->fit_text_to_width( $line, $font_path, $font_size, $max_width );
 		}
 
-		return array_slice( $lines, 0, 4 );
+		return $lines;
+	}
+
+	/**
+	 * Trim text until it fits the available width.
+	 *
+	 * @param string $text      Text to fit.
+	 * @param string $font_path Font file path.
+	 * @param int    $font_size Font size.
+	 * @param int    $max_width Maximum line width.
+	 */
+	private function fit_text_to_width( string $text, string $font_path, int $font_size, int $max_width ): string {
+		$text = trim( $text );
+		if ( '' === $text || $this->measure_text_box( $text, $font_path, $font_size )['width'] <= $max_width ) {
+			return $text;
+		}
+
+		$ellipsis = '…';
+		if ( $this->measure_text_box( $ellipsis, $font_path, $font_size )['width'] > $max_width ) {
+			return '';
+		}
+
+		while ( '' !== $text && $this->measure_text_box( $text . $ellipsis, $font_path, $font_size )['width'] > $max_width ) {
+			$text = function_exists( 'mb_substr' ) ? mb_substr( $text, 0, -1 ) : substr( $text, 0, -1 );
+			$text = rtrim( $text );
+		}
+
+		return '' === $text ? $ellipsis : $text . $ellipsis;
 	}
 
 	/**

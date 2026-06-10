@@ -153,10 +153,18 @@
 			return;
 		}
 
+		function replacePreviewContent(element) {
+			while (preview.firstChild) {
+				preview.removeChild(preview.firstChild);
+			}
+
+			preview.appendChild(element);
+		}
+
 		function renderPlaceholder() {
 			var placeholder = document.createElement('span');
 			placeholder.textContent = preview.getAttribute('data-placeholder') || 'No logo selected.';
-			preview.replaceChildren(placeholder);
+			replacePreviewContent(placeholder);
 		}
 
 		function renderPreview(imageUrl) {
@@ -171,7 +179,7 @@
 			image.className = 'wpspg-logo-preview-image';
 			image.src = imageUrl;
 			image.alt = '';
-			preview.replaceChildren(image);
+			replacePreviewContent(image);
 		}
 
 		function getPreviewUrl(attachment) {
@@ -190,57 +198,65 @@
 			return attachment.url || '';
 		}
 
-		function openLogoFrame() {
-			var currentLogoId = parseInt(logoInput.value || '0', 10);
-			var selection;
+		function getLogoFrame() {
+			if (frame) {
+				return frame;
+			}
+
+			frame = window.wp.media({
+				button: {
+					text: config.useLogoText || 'Use this logo'
+				},
+				library: {
+					type: 'image'
+				},
+				multiple: false,
+				title: config.chooseLogoText || 'Choose or upload logo'
+			});
+
+			frame.on('open', function () {
+				var currentLogoId = parseInt(logoInput.value || '0', 10);
+				var selection = frame.state().get('selection');
+				var attachment;
+
+				selection.reset([]);
+
+				if (!currentLogoId) {
+					return;
+				}
+
+				attachment = window.wp.media.attachment(currentLogoId);
+				attachment.fetch();
+				selection.add(attachment ? [attachment] : []);
+			});
+
+			frame.on('select', function () {
+				var attachment = frame.state().get('selection').first();
+				var attachmentData;
+
+				if (!attachment) {
+					return;
+				}
+
+				attachmentData = attachment.toJSON();
+				logoInput.value = attachmentData.id || '';
+				renderPreview(getPreviewUrl(attachmentData));
+				if (removeButton) {
+					removeButton.disabled = false;
+				}
+			});
+
+			return frame;
+		}
+
+		selectButton.addEventListener('click', function (event) {
+			event.preventDefault();
 
 			if (!window.wp || !window.wp.media) {
 				return;
 			}
 
-			if (!frame) {
-				frame = window.wp.media({
-					button: {
-						text: config.useLogoText || 'Use this logo'
-					},
-					frame: 'select',
-					library: {
-						type: 'image'
-					},
-					multiple: false,
-					title: config.chooseLogoText || 'Choose or upload logo',
-					uploader: true
-				});
-
-				frame.on('select', function () {
-					var attachment = frame.state().get('selection').first().toJSON();
-
-					logoInput.value = attachment.id || '';
-					renderPreview(getPreviewUrl(attachment));
-					if (removeButton) {
-						removeButton.disabled = false;
-					}
-				});
-			}
-
-			selection = frame.state().get('selection');
-			selection.reset();
-
-			if (currentLogoId) {
-				selection.add(window.wp.media.attachment(currentLogoId));
-			}
-
-			frame.open();
-		}
-
-		if (!window.wp || !window.wp.media) {
-			selectButton.disabled = true;
-			return;
-		}
-
-		selectButton.addEventListener('click', function (event) {
-			event.preventDefault();
-			openLogoFrame();
+			getLogoFrame().open();
 		});
 
 		if (removeButton) {

@@ -4,7 +4,7 @@ Tags: social media, images, open graph, posts, sharing
 Requires at least: 6.0
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.1.0
+Stable tag: 0.9.1
 License: GPL-3.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -48,5 +48,5 @@ The generator uses a configured custom font path when provided, otherwise it att
 
 == Changelog ==
 
-= 0.1.0 =
+= 0.9.1 =
 * Initial WordPress plugin scaffold with social graphic generation.

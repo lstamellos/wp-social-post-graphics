@@ -199,11 +199,13 @@
 		}
 
 		function getLogoFrame() {
+			var media = window.wp && window.wp.media;
+
 			if (frame) {
 				return frame;
 			}
 
-			frame = window.wp.media({
+			frame = media({
 				button: {
 					text: config.useLogoText || 'Use this logo'
 				},
@@ -225,9 +227,10 @@
 					return;
 				}
 
-				attachment = window.wp.media.attachment(currentLogoId);
-				attachment.fetch();
-				selection.add(attachment ? [attachment] : []);
+				attachment = media.attachment(currentLogoId);
+				attachment.fetch().done(function () {
+					selection.add(attachment);
+				});
 			});
 
 			frame.on('select', function () {
@@ -251,8 +254,12 @@
 
 		selectButton.addEventListener('click', function (event) {
 			event.preventDefault();
+			event.stopPropagation();
 
 			if (!window.wp || !window.wp.media) {
+				if (window.console && window.console.error) {
+					window.console.error('WP Social Post Graphics: WordPress media scripts are unavailable.');
+				}
 				return;
 			}
 
@@ -269,6 +276,14 @@
 		}
 	}
 
-	initLogoSelector();
-	initEditorControls();
+	function initAdminControls() {
+		initLogoSelector();
+		initEditorControls();
+	}
+
+	if (document.readyState === 'loading') {
+		document.addEventListener('DOMContentLoaded', initAdminControls);
+	} else {
+		initAdminControls();
+	}
 }());

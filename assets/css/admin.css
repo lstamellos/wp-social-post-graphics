@@ -35,6 +35,14 @@
 	max-width: 240px;
 }
 
+.wpspg-logo-status {
+	min-height: 20px;
+}
+
+.wpspg-logo-status-error {
+	color: #b32d2e;
+}
+
 .wpspg-category-badge-field {
 	margin-bottom: 8px;
 }

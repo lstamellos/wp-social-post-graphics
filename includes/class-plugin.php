@@ -127,6 +127,7 @@ final class Plugin {
 		add_action( 'post_submitbox_misc_actions', array( $this, 'render_submitbox_button' ) );
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_admin_assets' ) );
 		add_action( 'admin_post_wpspg_generate', array( $this, 'handle_generate_request' ) );
+		add_action( 'wp_ajax_wpspg_save_logo', array( $this, 'handle_save_logo_request' ) );
 		add_action( 'save_post', array( $this, 'save_category_badge_override' ) );
 		add_action( 'transition_post_status', array( $this, 'generate_when_published' ), 10, 3 );
 		add_action( 'admin_notices', array( $this, 'render_admin_notice' ) );
@@ -244,7 +245,8 @@ final class Plugin {
 								<button type="button" class="button wpspg-select-logo"><?php esc_html_e( 'Choose or upload logo', 'wp-social-post-graphics' ); ?></button>
 								<button type="button" class="button wpspg-remove-logo" <?php disabled( ! $settings['logo_attachment_id'] ); ?>><?php esc_html_e( 'Remove logo', 'wp-social-post-graphics' ); ?></button>
 							</p>
-							<p class="description"><?php esc_html_e( 'Logo used in generated graphics. Choose an existing image from the WordPress Media Library or upload a new one; when empty, generated graphics omit the logo.', 'wp-social-post-graphics' ); ?></p>
+							<p class="description wpspg-logo-status" role="status" aria-live="polite"></p>
+							<p class="description"><?php esc_html_e( 'Logo used in generated graphics. Choose an existing JPEG, PNG, GIF, WebP, or AVIF image from the WordPress Media Library or upload a new one. Logo changes are saved immediately.', 'wp-social-post-graphics' ); ?></p>
 						</td>
 					</tr>
 					<tr>
@@ -492,9 +494,15 @@ final class Plugin {
 				'wpspg-admin',
 				'WPSPG',
 				array(
-					'chooseLogoText' => esc_html__( 'Choose or upload logo', 'wp-social-post-graphics' ),
-					'useLogoText'    => esc_html__( 'Use this logo', 'wp-social-post-graphics' ),
-					'settingsPage'   => true,
+					'ajaxUrl'             => admin_url( 'admin-ajax.php' ),
+					'chooseLogoText'      => esc_html__( 'Choose or upload logo', 'wp-social-post-graphics' ),
+					'logoSaveErrorText'   => esc_html__( 'Logo could not be saved. Please click Save Changes or choose a different image.', 'wp-social-post-graphics' ),
+					'logoSavedText'       => esc_html__( 'Logo saved and will be used in newly generated graphics.', 'wp-social-post-graphics' ),
+					'logoSavingText'      => esc_html__( 'Saving logo…', 'wp-social-post-graphics' ),
+					'logoRemovedText'     => esc_html__( 'Logo removed from newly generated graphics.', 'wp-social-post-graphics' ),
+					'logoSaveNonce'       => wp_create_nonce( 'wpspg_save_logo' ),
+					'settingsPage'        => true,
+					'useLogoText'         => esc_html__( 'Use this logo', 'wp-social-post-graphics' ),
 				)
 			);
 			return;
@@ -528,6 +536,36 @@ final class Plugin {
 				'generateUrl'      => $post_id ? $this->get_generate_url( $post_id ) : '',
 				'maxBadgeLength'  => 120,
 				'postId'           => $post_id,
+			)
+		);
+	}
+
+	/**
+	 * Save the selected logo attachment from the settings-page media picker.
+	 */
+	public function handle_save_logo_request(): void {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( array( 'message' => esc_html__( 'You are not allowed to update plugin settings.', 'wp-social-post-graphics' ) ), 403 );
+		}
+
+		check_ajax_referer( 'wpspg_save_logo', 'nonce' );
+
+		$attachment_id = $this->get_request_absint( $_POST['logo_attachment_id'] ?? 0 );
+		if ( $attachment_id && ! $this->is_supported_logo_attachment( $attachment_id ) ) {
+			wp_send_json_error( array( 'message' => esc_html__( 'Please choose a supported raster image file.', 'wp-social-post-graphics' ) ), 400 );
+		}
+
+		$settings                       = $this->get_settings();
+		$settings['logo_attachment_id'] = $attachment_id;
+
+		update_option( self::OPTION_NAME, $this->sanitize_settings( $settings ) );
+
+		wp_send_json_success(
+			array(
+				'logoAttachmentId' => $attachment_id,
+				'message'          => $attachment_id
+					? esc_html__( 'Logo saved and will be used in newly generated graphics.', 'wp-social-post-graphics' )
+					: esc_html__( 'Logo removed from newly generated graphics.', 'wp-social-post-graphics' ),
 			)
 		);
 	}
@@ -2073,13 +2111,22 @@ final class Plugin {
 	 */
 	private function sanitize_logo_attachment_id( $value ): int {
 		$attachment_id = $this->get_request_absint( $value );
-		if ( ! $attachment_id ) {
-			return 0;
+
+		return $attachment_id && $this->is_supported_logo_attachment( $attachment_id ) ? $attachment_id : 0;
+	}
+
+	/**
+	 * Check whether an attachment can be loaded as a generated-graphic logo.
+	 *
+	 * @param int $attachment_id Attachment ID.
+	 */
+	private function is_supported_logo_attachment( int $attachment_id ): bool {
+		$mime_type = get_post_mime_type( $attachment_id );
+		if ( ! is_string( $mime_type ) || ! in_array( $mime_type, $this->get_supported_source_mime_types(), true ) ) {
+			return false;
 		}
 
-		$mime_type = get_post_mime_type( $attachment_id );
-
-		return is_string( $mime_type ) && 0 === strpos( $mime_type, 'image/' ) ? $attachment_id : 0;
+		return $this->is_readable_image_path( get_attached_file( $attachment_id ) );
 	}
 
 	/**

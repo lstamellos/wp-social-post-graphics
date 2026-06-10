@@ -147,6 +147,7 @@
 		var removeButton = document.querySelector('.wpspg-remove-logo');
 		var logoInput = document.querySelector('#wpspg_logo_attachment_id');
 		var preview = document.querySelector('.wpspg-logo-preview');
+		var status = document.querySelector('.wpspg-logo-status');
 		var frame;
 
 		if (!selectButton || !logoInput || !preview) {
@@ -158,6 +159,52 @@
 			logoInput.dispatchEvent(new window.Event('change', {
 				bubbles: true
 			}));
+		}
+
+		function updateStatus(message, isError) {
+			if (!status) {
+				return;
+			}
+
+			status.textContent = message || '';
+			status.classList.toggle('wpspg-logo-status-error', !!isError);
+		}
+
+		function saveLogoSetting(value, successMessage) {
+			var formData;
+			var requestUrl = config.ajaxUrl || window.ajaxurl;
+
+			if (!requestUrl || !config.logoSaveNonce || !window.fetch) {
+				return;
+			}
+
+			updateStatus(config.logoSavingText || 'Saving logo…', false);
+
+			formData = new window.FormData();
+			formData.append('action', 'wpspg_save_logo');
+			formData.append('nonce', config.logoSaveNonce);
+			formData.append('logo_attachment_id', value || '');
+
+			window.fetch(requestUrl, {
+				body: formData,
+				credentials: 'same-origin',
+				method: 'POST'
+			}).then(function (response) {
+				return response.json();
+			}).then(function (response) {
+				if (!response || !response.success) {
+					updateStatus(
+						(response && response.data && response.data.message) || config.logoSaveErrorText || 'Logo could not be saved.',
+						true
+					);
+					return;
+				}
+
+				updateInputValue(response.data && response.data.logoAttachmentId ? response.data.logoAttachmentId : '');
+				updateStatus((response.data && response.data.message) || successMessage || config.logoSavedText || 'Logo saved.', false);
+			}).catch(function () {
+				updateStatus(config.logoSaveErrorText || 'Logo could not be saved.', true);
+			});
 		}
 
 		function replacePreviewContent(element) {
@@ -271,6 +318,7 @@
 				attachmentData = attachment.toJSON();
 				updateInputValue(attachmentData.id);
 				renderPreview(getPreviewUrl(attachmentData));
+				saveLogoSetting(attachmentData.id, config.logoSavedText);
 				if (removeButton) {
 					removeButton.disabled = false;
 				}
@@ -298,6 +346,7 @@
 				event.preventDefault();
 				updateInputValue('');
 				renderPlaceholder();
+				saveLogoSetting('', config.logoRemovedText);
 				removeButton.disabled = true;
 			});
 		}

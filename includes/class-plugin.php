@@ -152,8 +152,8 @@ final class Plugin {
 				$post_type,
 				self::CATEGORY_BADGE_META,
 				array(
-					'auth_callback'     => static function (): bool {
-						return current_user_can( 'edit_posts' );
+					'auth_callback'     => static function ( $allowed, string $meta_key, int $post_id ): bool {
+						return current_user_can( 'edit_post', $post_id );
 					},
 					'default'           => '',
 					'sanitize_callback' => array( $this, 'sanitize_category_badge_text' ),
@@ -284,7 +284,7 @@ final class Plugin {
 						<td>
 							<select id="wpspg_image_display_mode" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[image_display_mode]">
 								<option value="centered_contained_blur" <?php selected( $settings['image_display_mode'], 'centered_contained_blur' ); ?>><?php esc_html_e( 'Centered-contained with blurred fill', 'wp-social-post-graphics' ); ?></option>
-								<option value="fit_width_cropped" <?php selected( $settings['image_display_mode'], 'fit_width_cropped' ); ?>><?php esc_html_e( 'Centered, fit width, cropped', 'wp-social-post-graphics' ); ?></option>
+								<option value="fit_width_cropped" <?php selected( $settings['image_display_mode'], 'fit_width_cropped' ); ?>><?php esc_html_e( 'Cover canvas with centered crop', 'wp-social-post-graphics' ); ?></option>
 							</select>
 							<p class="description"><?php esc_html_e( 'Choose how each article featured image is placed before text, backgrounds, and frame are added.', 'wp-social-post-graphics' ); ?></p>
 						</td>
@@ -952,7 +952,7 @@ final class Plugin {
 	}
 
 	/**
-	 * Copy and crop the source image so it fills the target width and crops from center.
+	 * Copy and crop the source image so it fully covers the target canvas.
 	 *
 	 * @param resource $target Target image.
 	 * @param resource $source Source image.
@@ -960,14 +960,15 @@ final class Plugin {
 	 * @param int      $height Target height.
 	 */
 	private function copy_fit_width_cropped_image( $target, $source, int $width, int $height ): void {
-		$source_width   = imagesx( $source );
-		$source_height  = imagesy( $source );
-		$scaled_height  = (int) round( $source_height * ( $width / max( 1, $source_width ) ) );
-		$destination_y  = (int) round( ( $height - $scaled_height ) / 2 );
-		$background_rgb = $this->hex_to_rgb( '#000000' );
+		$source_width  = max( 1, imagesx( $source ) );
+		$source_height = max( 1, imagesy( $source ) );
+		$scale         = max( $width / $source_width, $height / $source_height );
+		$copy_width    = max( 1, (int) ceil( $width / $scale ) );
+		$copy_height   = max( 1, (int) ceil( $height / $scale ) );
+		$source_x      = max( 0, (int) floor( ( $source_width - $copy_width ) / 2 ) );
+		$source_y      = max( 0, (int) floor( ( $source_height - $copy_height ) / 2 ) );
 
-		imagefilledrectangle( $target, 0, 0, $width, $height, imagecolorallocate( $target, $background_rgb['red'], $background_rgb['green'], $background_rgb['blue'] ) );
-		imagecopyresampled( $target, $source, 0, $destination_y, 0, 0, $width, $scaled_height, $source_width, $source_height );
+		imagecopyresampled( $target, $source, 0, 0, $source_x, $source_y, $width, $height, min( $copy_width, $source_width ), min( $copy_height, $source_height ) );
 	}
 
 	/**
@@ -1595,6 +1596,10 @@ final class Plugin {
 				return $image;
 			case 'image/gif':
 				return imagecreatefromgif( $path );
+			case 'image/webp':
+				return function_exists( 'imagecreatefromwebp' ) ? imagecreatefromwebp( $path ) : null;
+			case 'image/avif':
+				return function_exists( 'imagecreatefromavif' ) ? imagecreatefromavif( $path ) : null;
 			default:
 				return null;
 		}
@@ -1617,7 +1622,26 @@ final class Plugin {
 
 		$filetype = wp_check_filetype( $real_path );
 
-		return in_array( $filetype['type'], array( 'image/jpeg', 'image/png', 'image/gif' ), true );
+		return in_array( $filetype['type'], $this->get_supported_source_mime_types(), true );
+	}
+
+	/**
+	 * Get source image MIME types this server can load through GD.
+	 *
+	 * @return string[]
+	 */
+	private function get_supported_source_mime_types(): array {
+		$mime_types = array( 'image/jpeg', 'image/png', 'image/gif' );
+
+		if ( function_exists( 'imagecreatefromwebp' ) ) {
+			$mime_types[] = 'image/webp';
+		}
+
+		if ( function_exists( 'imagecreatefromavif' ) ) {
+			$mime_types[] = 'image/avif';
+		}
+
+		return $mime_types;
 	}
 
 	/**

@@ -478,7 +478,7 @@ final class Plugin {
 			'wpspg-admin',
 			WPSPG_URL . 'assets/css/admin.css',
 			array(),
-			WPSPG_VERSION
+			$this->get_asset_version( 'assets/css/admin.css' )
 		);
 
 		if ( 'settings_page_wp-social-post-graphics' === $hook_suffix ) {
@@ -487,7 +487,7 @@ final class Plugin {
 				'wpspg-admin',
 				WPSPG_URL . 'assets/js/admin.js',
 				array( 'jquery', 'media-editor', 'media-views' ),
-				WPSPG_VERSION,
+				$this->get_asset_version( 'assets/js/admin.js' ),
 				true
 			);
 			wp_localize_script(
@@ -522,7 +522,7 @@ final class Plugin {
 			'wpspg-admin',
 			WPSPG_URL . 'assets/js/admin.js',
 			array( 'wp-data' ),
-			WPSPG_VERSION,
+			$this->get_asset_version( 'assets/js/admin.js' ),
 			true
 		);
 		wp_localize_script(
@@ -538,6 +538,17 @@ final class Plugin {
 				'postId'           => $post_id,
 			)
 		);
+	}
+
+	/**
+	 * Get a cache-busting asset version.
+	 *
+	 * @param string $relative_path Asset path relative to the plugin root.
+	 */
+	private function get_asset_version( string $relative_path ): string {
+		$path = WPSPG_PATH . ltrim( $relative_path, '/\\' );
+
+		return is_readable( $path ) ? (string) filemtime( $path ) : WPSPG_VERSION;
 	}
 
 	/**

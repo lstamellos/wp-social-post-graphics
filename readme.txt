@@ -14,7 +14,7 @@ Generate branded social media graphics from each post's featured image.
 
 WP Social Post Graphics generates share-ready images for common social media dimensions using each post's featured image, title, category, date, site logo, and site address.
 
-The generated artwork includes a dark bottom-to-transparent top gradient for title readability, a rounded inset border, a top-left category/date meta box, the website logo on the bottom-left border, and the site address on the bottom-right border.
+The generated artwork includes configurable featured-image placement, a configurable dark-to-transparent overlay for title readability, a configurable inset frame, a top-left category/date meta box, the website logo on the bottom-left frame, and the site address on the bottom-right frame.
 
 The first release includes:
 
@@ -22,7 +22,7 @@ The first release includes:
 * Manual editor buttons for older published posts.
 * A filtered Media Library view containing all generated graphics for the post.
 * Common social dimensions: Open Graph/Facebook/LinkedIn, X/Twitter landscape, square, portrait, stories, and Pinterest pin.
-* Minimal settings for dimensions, colors, custom font path, border thickness, border padding, and border radius.
+* Settings for dimensions, colors, custom font path, image placement, frame thickness, frame padding, frame radius, frame line type, overlay opacity, badge background, and URL/logo background.
 * Uninstall cleanup for plugin-owned post metadata.
 
 == Installation ==

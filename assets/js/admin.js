@@ -199,13 +199,11 @@
 		}
 
 		function getLogoFrame() {
-			var media = window.wp && window.wp.media;
-
 			if (frame) {
 				return frame;
 			}
 
-			frame = media({
+			frame = window.wp.media({
 				button: {
 					text: config.useLogoText || 'Use this logo'
 				},
@@ -227,7 +225,7 @@
 					return;
 				}
 
-				attachment = media.attachment(currentLogoId);
+				attachment = window.wp.media.attachment(currentLogoId);
 				attachment.fetch().done(function () {
 					selection.add(attachment);
 				});
@@ -256,9 +254,9 @@
 			event.preventDefault();
 			event.stopPropagation();
 
-			if (!window.wp || !window.wp.media) {
+			if (!window.wp || !window.wp.media || typeof window.wp.media !== 'function') {
 				if (window.console && window.console.error) {
-					window.console.error('WP Social Post Graphics: WordPress media scripts are unavailable.');
+					window.console.error('WP Social Post Graphics: WordPress media gallery scripts are unavailable.');
 				}
 				return;
 			}

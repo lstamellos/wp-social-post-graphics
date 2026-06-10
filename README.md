@@ -5,13 +5,13 @@ A WordPress plugin for generating branded social media graphics from each post's
 ## Features
 
 - Generates common social media image dimensions: Open Graph/Facebook/LinkedIn landscape, X/Twitter landscape, square, portrait feed, stories, and Pinterest pin graphics.
-- Builds each graphic from the post's featured image with a dark-to-transparent gradient so the title remains readable.
+- Builds each graphic from the post's featured image with configurable fit-width cropped or centered-contained blurred-background placement and a configurable dark-to-transparent overlay so the title remains readable.
 - Overlays the post title, first category, publication date, site logo, and site address.
-- Draws the requested rounded border by default: 2 px line, 15 px radius, and 20 px inset from the image edge.
+- Draws a configurable graphics frame with thickness, padding, radius, and solid, dashed, or dotted line types.
 - Automatically generates graphics when posts are first published.
 - Adds editor buttons for generating or regenerating graphics for older published posts.
 - Opens a filtered WordPress Media Library view containing the generated graphics.
-- Provides minimal settings for enabled dimensions, colors, custom font path, border thickness, border padding, and border radius.
+- Provides settings for enabled dimensions, colors, custom font path, image placement, frame styling, overlay opacity, badge background, and URL/logo background.
 
 ## Requirements
 

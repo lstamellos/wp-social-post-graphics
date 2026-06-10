@@ -252,12 +252,42 @@ final class Plugin {
 						<td><input type="text" id="wpspg_text_color" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[text_color]" value="<?php echo esc_attr( $settings['text_color'] ); ?>" class="regular-text" /></td>
 					</tr>
 					<tr>
-						<th scope="row"><label for="wpspg_accent_color"><?php esc_html_e( 'Border and meta color', 'wp-social-post-graphics' ); ?></label></th>
+						<th scope="row"><label for="wpspg_accent_color"><?php esc_html_e( 'Graphics frame color', 'wp-social-post-graphics' ); ?></label></th>
 						<td><input type="text" id="wpspg_accent_color" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[accent_color]" value="<?php echo esc_attr( $settings['accent_color'] ); ?>" class="regular-text" /></td>
 					</tr>
 					<tr>
 						<th scope="row"><label for="wpspg_overlay_color"><?php esc_html_e( 'Overlay color', 'wp-social-post-graphics' ); ?></label></th>
 						<td><input type="text" id="wpspg_overlay_color" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[overlay_color]" value="<?php echo esc_attr( $settings['overlay_color'] ); ?>" class="regular-text" /></td>
+					</tr>
+					<tr>
+						<th scope="row"><label for="wpspg_overlay_opacity"><?php esc_html_e( 'Overlay opacity', 'wp-social-post-graphics' ); ?></label></th>
+						<td><input type="number" id="wpspg_overlay_opacity" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[overlay_opacity]" min="0" max="100" value="<?php echo esc_attr( (string) $settings['overlay_opacity'] ); ?>" /> %</td>
+					</tr>
+					<tr>
+						<th scope="row"><label for="wpspg_badge_background_color"><?php esc_html_e( 'Badge background color', 'wp-social-post-graphics' ); ?></label></th>
+						<td><input type="text" id="wpspg_badge_background_color" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[badge_background_color]" value="<?php echo esc_attr( $settings['badge_background_color'] ); ?>" class="regular-text" /></td>
+					</tr>
+					<tr>
+						<th scope="row"><label for="wpspg_badge_background_opacity"><?php esc_html_e( 'Badge background opacity', 'wp-social-post-graphics' ); ?></label></th>
+						<td><input type="number" id="wpspg_badge_background_opacity" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[badge_background_opacity]" min="0" max="100" value="<?php echo esc_attr( (string) $settings['badge_background_opacity'] ); ?>" /> %</td>
+					</tr>
+					<tr>
+						<th scope="row"><label for="wpspg_url_background_color"><?php esc_html_e( 'URL background color', 'wp-social-post-graphics' ); ?></label></th>
+						<td><input type="text" id="wpspg_url_background_color" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[url_background_color]" value="<?php echo esc_attr( $settings['url_background_color'] ); ?>" class="regular-text" /></td>
+					</tr>
+					<tr>
+						<th scope="row"><label for="wpspg_url_background_opacity"><?php esc_html_e( 'URL background opacity', 'wp-social-post-graphics' ); ?></label></th>
+						<td><input type="number" id="wpspg_url_background_opacity" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[url_background_opacity]" min="0" max="100" value="<?php echo esc_attr( (string) $settings['url_background_opacity'] ); ?>" /> %</td>
+					</tr>
+					<tr>
+						<th scope="row"><label for="wpspg_image_display_mode"><?php esc_html_e( 'Article image display', 'wp-social-post-graphics' ); ?></label></th>
+						<td>
+							<select id="wpspg_image_display_mode" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[image_display_mode]">
+								<option value="centered_contained_blur" <?php selected( $settings['image_display_mode'], 'centered_contained_blur' ); ?>><?php esc_html_e( 'Centered-contained with blurred fill', 'wp-social-post-graphics' ); ?></option>
+								<option value="fit_width_cropped" <?php selected( $settings['image_display_mode'], 'fit_width_cropped' ); ?>><?php esc_html_e( 'Centered, fit width, cropped', 'wp-social-post-graphics' ); ?></option>
+							</select>
+							<p class="description"><?php esc_html_e( 'Choose how each article featured image is placed before text, backgrounds, and frame are added.', 'wp-social-post-graphics' ); ?></p>
+						</td>
 					</tr>
 					<tr>
 						<th scope="row"><label for="wpspg_custom_font_path"><?php esc_html_e( 'Custom font file path', 'wp-social-post-graphics' ); ?></label></th>
@@ -267,16 +297,26 @@ final class Plugin {
 						</td>
 					</tr>
 					<tr>
-						<th scope="row"><label for="wpspg_border_thickness"><?php esc_html_e( 'Border thickness', 'wp-social-post-graphics' ); ?></label></th>
+						<th scope="row"><label for="wpspg_border_thickness"><?php esc_html_e( 'Frame thickness', 'wp-social-post-graphics' ); ?></label></th>
 						<td><input type="number" id="wpspg_border_thickness" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[border_thickness]" min="0" max="20" value="<?php echo esc_attr( (string) $settings['border_thickness'] ); ?>" /> px</td>
 					</tr>
 					<tr>
-						<th scope="row"><label for="wpspg_border_padding"><?php esc_html_e( 'Border padding from image edge', 'wp-social-post-graphics' ); ?></label></th>
+						<th scope="row"><label for="wpspg_border_padding"><?php esc_html_e( 'Frame padding from image edge', 'wp-social-post-graphics' ); ?></label></th>
 						<td><input type="number" id="wpspg_border_padding" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[border_padding]" min="0" max="120" value="<?php echo esc_attr( (string) $settings['border_padding'] ); ?>" /> px</td>
 					</tr>
 					<tr>
-						<th scope="row"><label for="wpspg_border_radius"><?php esc_html_e( 'Border radius', 'wp-social-post-graphics' ); ?></label></th>
+						<th scope="row"><label for="wpspg_border_radius"><?php esc_html_e( 'Frame radius', 'wp-social-post-graphics' ); ?></label></th>
 						<td><input type="number" id="wpspg_border_radius" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[border_radius]" min="0" max="120" value="<?php echo esc_attr( (string) $settings['border_radius'] ); ?>" /> px</td>
+					</tr>
+					<tr>
+						<th scope="row"><label for="wpspg_border_line_type"><?php esc_html_e( 'Frame line type', 'wp-social-post-graphics' ); ?></label></th>
+						<td>
+							<select id="wpspg_border_line_type" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[border_line_type]">
+								<option value="solid" <?php selected( $settings['border_line_type'], 'solid' ); ?>><?php esc_html_e( 'Solid', 'wp-social-post-graphics' ); ?></option>
+								<option value="dashed" <?php selected( $settings['border_line_type'], 'dashed' ); ?>><?php esc_html_e( 'Dashed', 'wp-social-post-graphics' ); ?></option>
+								<option value="dotted" <?php selected( $settings['border_line_type'], 'dotted' ); ?>><?php esc_html_e( 'Dotted', 'wp-social-post-graphics' ); ?></option>
+							</select>
+						</td>
 					</tr>
 				</table>
 				<?php submit_button(); ?>
@@ -312,12 +352,34 @@ final class Plugin {
 			$input['overlay_color'] = $input['gradient_color'];
 		}
 
-		foreach ( array( 'text_color', 'accent_color', 'overlay_color' ) as $color_key ) {
+		foreach ( array( 'text_color', 'accent_color', 'overlay_color', 'badge_background_color', 'url_background_color' ) as $color_key ) {
 			$raw_color = $input[ $color_key ] ?? '';
 			$color     = is_scalar( $raw_color ) ? sanitize_hex_color( wp_unslash( $raw_color ) ) : '';
 
 			$settings[ $color_key ] = $color ?: $defaults[ $color_key ];
 		}
+
+		$settings['overlay_opacity'] = $this->sanitize_ranged_absint(
+			$input['overlay_opacity'] ?? $defaults['overlay_opacity'],
+			0,
+			100
+		);
+		$settings['badge_background_opacity'] = $this->sanitize_ranged_absint(
+			$input['badge_background_opacity'] ?? $defaults['badge_background_opacity'],
+			0,
+			100
+		);
+		$settings['url_background_opacity'] = $this->sanitize_ranged_absint(
+			$input['url_background_opacity'] ?? $defaults['url_background_opacity'],
+			0,
+			100
+		);
+
+		$settings['image_display_mode'] = $this->sanitize_choice(
+			$input['image_display_mode'] ?? $defaults['image_display_mode'],
+			array( 'centered_contained_blur', 'fit_width_cropped' ),
+			$defaults['image_display_mode']
+		);
 
 		$settings['logo_attachment_id'] = $this->sanitize_logo_attachment_id( $input['logo_attachment_id'] ?? $defaults['logo_attachment_id'] );
 
@@ -339,6 +401,11 @@ final class Plugin {
 			$input['border_radius'] ?? $defaults['border_radius'],
 			0,
 			120
+		);
+		$settings['border_line_type'] = $this->sanitize_choice(
+			$input['border_line_type'] ?? $defaults['border_line_type'],
+			array( 'solid', 'dashed', 'dotted' ),
+			$defaults['border_line_type']
 		);
 
 		return $settings;
@@ -731,8 +798,8 @@ final class Plugin {
 			return null;
 		}
 
-		$this->copy_cover_image( $image, $source_image, $width, $height );
-		$this->draw_gradient( $image, $width, $height, $settings['overlay_color'] );
+		$this->copy_article_image( $image, $source_image, $width, $height, $settings['image_display_mode'] );
+		$this->draw_gradient( $image, $width, $height, $settings['overlay_color'], absint( $settings['overlay_opacity'] ) );
 
 		$safe_area        = $this->get_safe_area_insets( $dimension, $width, $height );
 		$border_padding   = absint( $settings['border_padding'] );
@@ -740,7 +807,7 @@ final class Plugin {
 		$border_radius    = absint( $settings['border_radius'] );
 		$accent_color     = $this->allocate_hex_color( $image, $settings['accent_color'] );
 		$text_color       = $this->allocate_hex_color( $image, $settings['text_color'] );
-		$meta_bg          = imagecolorallocatealpha( $image, 0, 0, 0, 50 );
+		$meta_bg          = $this->allocate_hex_color_alpha( $image, $settings['badge_background_color'], $this->opacity_to_gd_alpha( absint( $settings['badge_background_opacity'] ) ) );
 		$font_path        = $this->get_font_path();
 
 		$frame_left   = $safe_area['left'] + $border_padding;
@@ -758,7 +825,7 @@ final class Plugin {
 			$frame_bottom = $height - $border_padding;
 		}
 
-		$this->draw_rounded_border( $image, $frame_left, $frame_top, $frame_right, $frame_bottom, $border_radius, $border_thickness, $accent_color );
+		$this->draw_rounded_border( $image, $frame_left, $frame_top, $frame_right, $frame_bottom, $border_radius, $border_thickness, $accent_color, $settings['border_line_type'] );
 
 		$inner_padding       = max( 24, (int) round( min( $width, $height ) * 0.035 ) );
 		$content_left        = $frame_left + $inner_padding;
@@ -865,46 +932,112 @@ final class Plugin {
 	}
 
 	/**
-	 * Copy and crop the source image so it covers the target canvas.
+	 * Copy the source image using the selected article-image display mode.
+	 *
+	 * @param resource $target Target image.
+	 * @param resource $source Source image.
+	 * @param int      $width  Target width.
+	 * @param int      $height Target height.
+	 * @param string   $mode   Image display mode.
+	 */
+	private function copy_article_image( $target, $source, int $width, int $height, string $mode ): void {
+		if ( 'centered_contained_blur' === $mode ) {
+			$this->copy_distorted_blurred_background( $target, $source, $width, $height );
+			$this->copy_contain_image( $target, $source, $width, $height );
+			return;
+		}
+
+		$this->copy_fit_width_cropped_image( $target, $source, $width, $height );
+	}
+
+	/**
+	 * Copy and crop the source image so it fills the target width and crops from center.
 	 *
 	 * @param resource $target Target image.
 	 * @param resource $source Source image.
 	 * @param int      $width  Target width.
 	 * @param int      $height Target height.
 	 */
-	private function copy_cover_image( $target, $source, int $width, int $height ): void {
-		$source_width  = imagesx( $source );
-		$source_height = imagesy( $source );
-		$scale         = max( $width / $source_width, $height / $source_height );
-		$crop_width    = (int) round( $width / $scale );
-		$crop_height   = (int) round( $height / $scale );
-		$crop_x        = (int) max( 0, ( $source_width - $crop_width ) / 2 );
-		$crop_y        = (int) max( 0, ( $source_height - $crop_height ) / 2 );
+	private function copy_fit_width_cropped_image( $target, $source, int $width, int $height ): void {
+		$source_width   = imagesx( $source );
+		$source_height  = imagesy( $source );
+		$scaled_height  = (int) round( $source_height * ( $width / max( 1, $source_width ) ) );
+		$destination_y  = (int) round( ( $height - $scaled_height ) / 2 );
+		$background_rgb = $this->hex_to_rgb( '#000000' );
 
-		imagecopyresampled( $target, $source, 0, 0, $crop_x, $crop_y, $width, $height, $crop_width, $crop_height );
+		imagefilledrectangle( $target, 0, 0, $width, $height, imagecolorallocate( $target, $background_rgb['red'], $background_rgb['green'], $background_rgb['blue'] ) );
+		imagecopyresampled( $target, $source, 0, $destination_y, 0, 0, $width, $scaled_height, $source_width, $source_height );
 	}
 
 	/**
-	 * Draw a dark-to-transparent vertical gradient.
+	 * Copy the source image centered and contained without distortion.
 	 *
-	 * @param resource $image Image resource.
-	 * @param int      $width Canvas width.
-	 * @param int      $height Canvas height.
-	 * @param string   $hex Gradient color.
+	 * @param resource $target Target image.
+	 * @param resource $source Source image.
+	 * @param int      $width  Target width.
+	 * @param int      $height Target height.
 	 */
-	private function draw_gradient( $image, int $width, int $height, string $hex ): void {
-		$rgb = $this->hex_to_rgb( $hex );
+	private function copy_contain_image( $target, $source, int $width, int $height ): void {
+		$source_width  = imagesx( $source );
+		$source_height = imagesy( $source );
+		$scale         = min( $width / max( 1, $source_width ), $height / max( 1, $source_height ) );
+		$copy_width    = (int) round( $source_width * $scale );
+		$copy_height   = (int) round( $source_height * $scale );
+		$copy_x        = (int) round( ( $width - $copy_width ) / 2 );
+		$copy_y        = (int) round( ( $height - $copy_height ) / 2 );
+
+		imagecopyresampled( $target, $source, $copy_x, $copy_y, 0, 0, $copy_width, $copy_height, $source_width, $source_height );
+	}
+
+	/**
+	 * Fill the canvas with a distorted, blurred copy of the source image.
+	 *
+	 * @param resource $target Target image.
+	 * @param resource $source Source image.
+	 * @param int      $width  Target width.
+	 * @param int      $height Target height.
+	 */
+	private function copy_distorted_blurred_background( $target, $source, int $width, int $height ): void {
+		$blur_width  = max( 1, (int) round( $width / 8 ) );
+		$blur_height = max( 1, (int) round( $height / 8 ) );
+		$blur_image  = imagecreatetruecolor( $blur_width, $blur_height );
+
+		if ( ! $blur_image ) {
+			imagecopyresampled( $target, $source, 0, 0, 0, 0, $width, $height, imagesx( $source ), imagesy( $source ) );
+			return;
+		}
+
+		imagecopyresampled( $blur_image, $source, 0, 0, 0, 0, $blur_width, $blur_height, imagesx( $source ), imagesy( $source ) );
+		for ( $i = 0; $i < 8; $i++ ) {
+			imagefilter( $blur_image, IMG_FILTER_GAUSSIAN_BLUR );
+		}
+		imagecopyresampled( $target, $blur_image, 0, 0, 0, 0, $width, $height, $blur_width, $blur_height );
+		imagedestroy( $blur_image );
+	}
+
+	/**
+	 * Draw a configurable-to-transparent vertical gradient.
+	 *
+	 * @param resource $image   Image resource.
+	 * @param int      $width   Canvas width.
+	 * @param int      $height  Canvas height.
+	 * @param string   $hex     Gradient color.
+	 * @param int      $opacity Starting opacity percentage.
+	 */
+	private function draw_gradient( $image, int $width, int $height, string $hex, int $opacity ): void {
+		$rgb           = $this->hex_to_rgb( $hex );
+		$start_opacity = min( 100, max( 0, $opacity ) ) / 100;
 
 		for ( $y = 0; $y < $height; $y++ ) {
 			$position = $y / max( 1, $height - 1 );
-			$alpha    = (int) round( 127 - ( 127 * $position ) );
+			$alpha    = (int) round( 127 - ( 127 * $start_opacity * ( 1 - $position ) ) );
 			$color    = imagecolorallocatealpha( $image, $rgb['red'], $rgb['green'], $rgb['blue'], $alpha );
 			imageline( $image, 0, $y, $width, $y, $color );
 		}
 	}
 
 	/**
-	 * Draw a rounded border.
+	 * Draw a rounded border with antialiasing and line style support.
 	 *
 	 * @param resource $image     Image resource.
 	 * @param int      $x1        Left coordinate.
@@ -914,29 +1047,169 @@ final class Plugin {
 	 * @param int      $radius    Corner radius.
 	 * @param int      $thickness Border thickness.
 	 * @param int      $color     Border color.
+	 * @param string   $line_type Border line type.
 	 */
-	private function draw_rounded_border( $image, int $x1, int $y1, int $x2, int $y2, int $radius, int $thickness, int $color ): void {
-		if ( 0 >= $thickness ) {
+	private function draw_rounded_border( $image, int $x1, int $y1, int $x2, int $y2, int $radius, int $thickness, int $color, string $line_type ): void {
+		if ( 0 >= $thickness || $x2 <= $x1 || $y2 <= $y1 ) {
 			return;
 		}
 
-		for ( $offset = 0; $offset < $thickness; $offset++ ) {
-			$left   = $x1 + $offset;
-			$top    = $y1 + $offset;
-			$right  = $x2 - $offset;
-			$bottom = $y2 - $offset;
-			$curve  = max( 0, $radius - $offset );
+		$scale         = 2;
+		$canvas_width  = imagesx( $image );
+		$canvas_height = imagesy( $image );
+		$border_layer  = imagecreatetruecolor( $canvas_width * $scale, $canvas_height * $scale );
 
-			imageline( $image, $left + $curve, $top, $right - $curve, $top, $color );
-			imageline( $image, $left + $curve, $bottom, $right - $curve, $bottom, $color );
-			imageline( $image, $left, $top + $curve, $left, $bottom - $curve, $color );
-			imageline( $image, $right, $top + $curve, $right, $bottom - $curve, $color );
+		if ( ! $border_layer ) {
+			return;
+		}
 
-			if ( $curve ) {
-				imagearc( $image, $left + $curve, $top + $curve, $curve * 2, $curve * 2, 180, 270, $color );
-				imagearc( $image, $right - $curve, $top + $curve, $curve * 2, $curve * 2, 270, 360, $color );
-				imagearc( $image, $right - $curve, $bottom - $curve, $curve * 2, $curve * 2, 0, 90, $color );
-				imagearc( $image, $left + $curve, $bottom - $curve, $curve * 2, $curve * 2, 90, 180, $color );
+		imagealphablending( $border_layer, false );
+		imagesavealpha( $border_layer, true );
+		$transparent = imagecolorallocatealpha( $border_layer, 0, 0, 0, 127 );
+		imagefilledrectangle( $border_layer, 0, 0, ( $canvas_width * $scale ) - 1, ( $canvas_height * $scale ) - 1, $transparent );
+		imagealphablending( $border_layer, true );
+
+		$rgb          = imagecolorsforindex( $image, $color );
+		$layer_color  = imagecolorallocatealpha( $border_layer, $rgb['red'], $rgb['green'], $rgb['blue'], $rgb['alpha'] ?? 0 );
+		$points       = $this->get_rounded_rectangle_points( $x1 * $scale, $y1 * $scale, $x2 * $scale, $y2 * $scale, $radius * $scale );
+		$line_type    = in_array( $line_type, array( 'solid', 'dashed', 'dotted' ), true ) ? $line_type : 'solid';
+		$thick_scaled = max( 1, $thickness * $scale );
+
+		if ( 'solid' === $line_type ) {
+			imagesetthickness( $border_layer, $thick_scaled );
+			$this->draw_polyline_segments( $border_layer, $points, $layer_color, 0, PHP_INT_MAX, $thick_scaled );
+		} else {
+			$dash_length = 'dotted' === $line_type ? $thick_scaled : max( $thick_scaled * 3, 24 * $scale );
+			$gap_length  = 'dotted' === $line_type ? max( $thick_scaled * 2, 10 * $scale ) : max( $thick_scaled * 2, 14 * $scale );
+			$this->draw_polyline_segments( $border_layer, $points, $layer_color, $dash_length, $gap_length, $thick_scaled );
+		}
+
+		imagecopyresampled( $image, $border_layer, 0, 0, 0, 0, $canvas_width, $canvas_height, $canvas_width * $scale, $canvas_height * $scale );
+		imagedestroy( $border_layer );
+	}
+
+	/**
+	 * Get points along a rounded rectangle path.
+	 *
+	 * @return array<int,array{x:float,y:float}>
+	 */
+	private function get_rounded_rectangle_points( int $x1, int $y1, int $x2, int $y2, int $radius ): array {
+		$radius = min( $radius, (int) floor( ( $x2 - $x1 ) / 2 ), (int) floor( ( $y2 - $y1 ) / 2 ) );
+		$radius = max( 0, $radius );
+		$points = array();
+
+		if ( 0 === $radius ) {
+			return array(
+				array( 'x' => $x1, 'y' => $y1 ),
+				array( 'x' => $x2, 'y' => $y1 ),
+				array( 'x' => $x2, 'y' => $y2 ),
+				array( 'x' => $x1, 'y' => $y2 ),
+				array( 'x' => $x1, 'y' => $y1 ),
+			);
+		}
+
+		$points[] = array( 'x' => $x1 + $radius, 'y' => $y1 );
+		$points[] = array( 'x' => $x2 - $radius, 'y' => $y1 );
+		$points   = array_merge( $points, $this->get_arc_points( $x2 - $radius, $y1 + $radius, $radius, 270, 360 ) );
+		$points[] = array( 'x' => $x2, 'y' => $y2 - $radius );
+		$points   = array_merge( $points, $this->get_arc_points( $x2 - $radius, $y2 - $radius, $radius, 0, 90 ) );
+		$points[] = array( 'x' => $x1 + $radius, 'y' => $y2 );
+		$points   = array_merge( $points, $this->get_arc_points( $x1 + $radius, $y2 - $radius, $radius, 90, 180 ) );
+		$points[] = array( 'x' => $x1, 'y' => $y1 + $radius );
+		$points   = array_merge( $points, $this->get_arc_points( $x1 + $radius, $y1 + $radius, $radius, 180, 270 ) );
+		$points[] = array( 'x' => $x1 + $radius, 'y' => $y1 );
+
+		return $points;
+	}
+
+	/**
+	 * Get sampled points for an arc.
+	 *
+	 * @return array<int,array{x:float,y:float}>
+	 */
+	private function get_arc_points( int $center_x, int $center_y, int $radius, int $start_degrees, int $end_degrees ): array {
+		$points = array();
+		$steps  = max( 8, (int) ceil( $radius * abs( $end_degrees - $start_degrees ) / 360 ) );
+
+		for ( $step = 1; $step <= $steps; $step++ ) {
+			$degrees  = $start_degrees + ( ( $end_degrees - $start_degrees ) * ( $step / $steps ) );
+			$radians  = deg2rad( $degrees );
+			$points[] = array(
+				'x' => $center_x + ( cos( $radians ) * $radius ),
+				'y' => $center_y + ( sin( $radians ) * $radius ),
+			);
+		}
+
+		return $points;
+	}
+
+	/**
+	 * Draw solid, dashed, or dotted path segments through points.
+	 *
+	 * @param resource                       $image      Image resource.
+	 * @param array<int,array{x:float,y:float}> $points     Path points.
+	 * @param int                            $color      Line color.
+	 * @param int                            $dash_len   Dash length, or 0 for solid.
+	 * @param int                            $gap_len    Gap length.
+	 * @param int                            $thickness  Line thickness.
+	 */
+	private function draw_polyline_segments( $image, array $points, int $color, int $dash_len, int $gap_len, int $thickness ): void {
+		$draw_remaining = $dash_len;
+		$gap_remaining  = $gap_len;
+		$drawing        = true;
+		$solid          = 0 >= $dash_len;
+
+		imagesetthickness( $image, $thickness );
+
+		for ( $i = 1, $count = count( $points ); $i < $count; $i++ ) {
+			$from = $points[ $i - 1 ];
+			$to   = $points[ $i ];
+			$dx   = $to['x'] - $from['x'];
+			$dy   = $to['y'] - $from['y'];
+			$len  = sqrt( ( $dx * $dx ) + ( $dy * $dy ) );
+
+			if ( 0.0 === $len ) {
+				continue;
+			}
+
+			$pos = 0.0;
+			while ( $pos < $len ) {
+				$segment_remaining = $solid ? $len : ( $drawing ? $draw_remaining : $gap_remaining );
+				$step              = min( $segment_remaining, $len - $pos );
+				$start_ratio       = $pos / $len;
+				$end_ratio         = ( $pos + $step ) / $len;
+				$start_x           = $from['x'] + ( $dx * $start_ratio );
+				$start_y           = $from['y'] + ( $dy * $start_ratio );
+				$end_x             = $from['x'] + ( $dx * $end_ratio );
+				$end_y             = $from['y'] + ( $dy * $end_ratio );
+
+				if ( $solid || $drawing ) {
+					imageline( $image, (int) round( $start_x ), (int) round( $start_y ), (int) round( $end_x ), (int) round( $end_y ), $color );
+					imagefilledellipse( $image, (int) round( $start_x ), (int) round( $start_y ), $thickness, $thickness, $color );
+					imagefilledellipse( $image, (int) round( $end_x ), (int) round( $end_y ), $thickness, $thickness, $color );
+				}
+
+				if ( $solid ) {
+					break;
+				}
+
+				if ( $drawing ) {
+					$draw_remaining -= $step;
+					if ( 0 >= $draw_remaining ) {
+						$drawing        = false;
+						$gap_remaining  = $gap_len;
+						$draw_remaining = $dash_len;
+					}
+				} else {
+					$gap_remaining -= $step;
+					if ( 0 >= $gap_remaining ) {
+						$drawing        = true;
+						$draw_remaining = $dash_len;
+						$gap_remaining  = $gap_len;
+					}
+				}
+
+				$pos += $step;
 			}
 		}
 	}
@@ -974,7 +1247,7 @@ final class Plugin {
 		$url_width        = $this->measure_text_box( $url, $font_path, $font_size )['width'];
 		$url_x            = max( $content_left, $content_right - $url_width );
 
-		$this->clear_border_behind_label( $image, $url_x - 10, $baseline_y - $text_height - 8, $url_x + $url_width + 10, $baseline_y + 8 );
+		$this->clear_border_behind_label( $image, $url_x - 10, $baseline_y - $text_height - 8, $url_x + $url_width + 10, $baseline_y + 8, $settings );
 		$this->draw_text( $image, $url, $url_x, $baseline_y, $font_size, $text_color, $font_path );
 
 		if ( ! $logo ) {
@@ -993,7 +1266,7 @@ final class Plugin {
 		$logo_x = $content_left;
 		$logo_y = $footer_center_y - (int) round( $logo_max_height / 2 );
 
-		$this->clear_border_behind_label( $image, $logo_x - 10, $logo_y - 10, $logo_x + $scaled_width + 10, $logo_y + $logo_max_height + 10 );
+		$this->clear_border_behind_label( $image, $logo_x - 10, $logo_y - 10, $logo_x + $scaled_width + 10, $logo_y + $logo_max_height + 10, $settings );
 		imagecopyresampled( $image, $logo, $logo_x, $logo_y, 0, 0, $scaled_width, $logo_max_height, $logo_width, $logo_height );
 
 		return $footer_height;
@@ -1008,8 +1281,9 @@ final class Plugin {
 	 * @param int      $x2    Right coordinate.
 	 * @param int      $y2    Bottom coordinate.
 	 */
-	private function clear_border_behind_label( $image, int $x1, int $y1, int $x2, int $y2 ): void {
-		$color = imagecolorallocatealpha( $image, 0, 0, 0, 75 );
+	private function clear_border_behind_label( $image, int $x1, int $y1, int $x2, int $y2, array $settings ): void {
+		$alpha = $this->opacity_to_gd_alpha( absint( $settings['url_background_opacity'] ?? 41 ) );
+		$color = $this->allocate_hex_color_alpha( $image, $settings['url_background_color'] ?? '#000000', $alpha );
 		imagefilledrectangle( $image, $x1, $y1, $x2, $y2, $color );
 	}
 
@@ -1836,6 +2110,19 @@ final class Plugin {
 	}
 
 	/**
+	 * Sanitize a scalar setting against an allow-list.
+	 *
+	 * @param mixed    $value   Raw value.
+	 * @param string[] $allowed Allowed values.
+	 * @param string   $default Default value.
+	 */
+	private function sanitize_choice( $value, array $allowed, string $default ): string {
+		$value = is_scalar( $value ) ? sanitize_key( wp_unslash( $value ) ) : '';
+
+		return in_array( $value, $allowed, true ) ? $value : $default;
+	}
+
+	/**
 	 * Check whether the current user can manually generate graphics for a post.
 	 *
 	 * @param int $post_id Source post ID.
@@ -1881,6 +2168,28 @@ final class Plugin {
 	}
 
 	/**
+	 * Allocate a hex color with a GD alpha channel.
+	 *
+	 * @param resource $image Image resource.
+	 * @param string   $hex   Hex color.
+	 * @param int      $alpha GD alpha value, where 0 is opaque and 127 is transparent.
+	 */
+	private function allocate_hex_color_alpha( $image, string $hex, int $alpha ): int {
+		$rgb = $this->hex_to_rgb( $hex );
+
+		return imagecolorallocatealpha( $image, $rgb['red'], $rgb['green'], $rgb['blue'], min( 127, max( 0, $alpha ) ) );
+	}
+
+	/**
+	 * Convert opacity percentage to GD alpha.
+	 *
+	 * @param int $opacity Opacity percentage.
+	 */
+	private function opacity_to_gd_alpha( int $opacity ): int {
+		return (int) round( 127 - ( 127 * ( min( 100, max( 0, $opacity ) ) / 100 ) ) );
+	}
+
+	/**
 	 * Convert a hex color to RGB.
 	 *
 	 * @param string $hex Hex color.
@@ -1923,16 +2232,23 @@ final class Plugin {
 	 */
 	private function get_default_settings(): array {
 		return array(
-			'dimensions'          => array_keys( self::DIMENSIONS ),
-			'text_color'          => '#ffffff',
-			'accent_color'        => '#ffffff',
-			'overlay_color'       => '#000000',
-			'gradient_color'      => '#000000',
-			'logo_attachment_id'  => 0,
-			'custom_font_path'    => '',
-			'border_thickness'    => 2,
-			'border_padding'      => 20,
-			'border_radius'       => 15,
+			'dimensions'                => array_keys( self::DIMENSIONS ),
+			'text_color'                => '#ffffff',
+			'accent_color'              => '#ffffff',
+			'overlay_color'             => '#000000',
+			'overlay_opacity'           => 100,
+			'gradient_color'            => '#000000',
+			'badge_background_color'    => '#000000',
+			'badge_background_opacity'  => 61,
+			'url_background_color'      => '#000000',
+			'url_background_opacity'    => 41,
+			'image_display_mode'        => 'fit_width_cropped',
+			'logo_attachment_id'        => 0,
+			'custom_font_path'          => '',
+			'border_thickness'          => 2,
+			'border_padding'            => 20,
+			'border_radius'             => 15,
+			'border_line_type'          => 'solid',
 		);
 	}
 

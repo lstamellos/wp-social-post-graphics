@@ -153,6 +153,13 @@
 			return;
 		}
 
+		function updateInputValue(value) {
+			logoInput.value = value || '';
+			logoInput.dispatchEvent(new window.Event('change', {
+				bubbles: true
+			}));
+		}
+
 		function replacePreviewContent(element) {
 			while (preview.firstChild) {
 				preview.removeChild(preview.firstChild);
@@ -183,19 +190,37 @@
 		}
 
 		function getPreviewUrl(attachment) {
+			var sizes;
+
 			if (!attachment) {
 				return '';
 			}
 
-			if (attachment.sizes && attachment.sizes.medium && attachment.sizes.medium.url) {
-				return attachment.sizes.medium.url;
+			sizes = attachment.sizes || {};
+
+			if (sizes.medium && sizes.medium.url) {
+				return sizes.medium.url;
 			}
 
-			if (attachment.sizes && attachment.sizes.thumbnail && attachment.sizes.thumbnail.url) {
-				return attachment.sizes.thumbnail.url;
+			if (sizes.thumbnail && sizes.thumbnail.url) {
+				return sizes.thumbnail.url;
+			}
+
+			if (sizes.full && sizes.full.url) {
+				return sizes.full.url;
 			}
 
 			return attachment.url || '';
+		}
+
+		function getSelectedAttachment() {
+			var selection = frame.state().get('selection');
+
+			if (!selection) {
+				return null;
+			}
+
+			return selection.first() || null;
 		}
 
 		function getLogoFrame() {
@@ -219,6 +244,10 @@
 				var selection = frame.state().get('selection');
 				var attachment;
 
+				if (!selection) {
+					return;
+				}
+
 				selection.reset([]);
 
 				if (!currentLogoId) {
@@ -232,7 +261,7 @@
 			});
 
 			frame.on('select', function () {
-				var attachment = frame.state().get('selection').first();
+				var attachment = getSelectedAttachment();
 				var attachmentData;
 
 				if (!attachment) {
@@ -240,7 +269,7 @@
 				}
 
 				attachmentData = attachment.toJSON();
-				logoInput.value = attachmentData.id || '';
+				updateInputValue(attachmentData.id);
 				renderPreview(getPreviewUrl(attachmentData));
 				if (removeButton) {
 					removeButton.disabled = false;
@@ -267,7 +296,7 @@
 		if (removeButton) {
 			removeButton.addEventListener('click', function (event) {
 				event.preventDefault();
-				logoInput.value = '';
+				updateInputValue('');
 				renderPlaceholder();
 				removeButton.disabled = true;
 			});

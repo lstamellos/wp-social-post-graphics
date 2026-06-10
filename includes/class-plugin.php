@@ -266,6 +266,17 @@ final class Plugin {
 						<td><input type="number" id="wpspg_overlay_opacity" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[overlay_opacity]" min="0" max="100" value="<?php echo esc_attr( (string) $settings['overlay_opacity'] ); ?>" /> %</td>
 					</tr>
 					<tr>
+						<th scope="row"><label for="wpspg_gradient_direction"><?php esc_html_e( 'Gradient direction', 'wp-social-post-graphics' ); ?></label></th>
+						<td>
+							<select id="wpspg_gradient_direction" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[gradient_direction]">
+								<?php foreach ( $this->get_gradient_direction_options() as $direction_key => $direction_label ) : ?>
+									<option value="<?php echo esc_attr( $direction_key ); ?>" <?php selected( $settings['gradient_direction'], $direction_key ); ?>><?php echo esc_html( $direction_label ); ?></option>
+								<?php endforeach; ?>
+							</select>
+							<p class="description"><?php esc_html_e( 'Choose where the overlay is darkest and how it fades toward the lighter edge or edges.', 'wp-social-post-graphics' ); ?></p>
+						</td>
+					</tr>
+					<tr>
 						<th scope="row"><label for="wpspg_badge_background_color"><?php esc_html_e( 'Badge background color', 'wp-social-post-graphics' ); ?></label></th>
 						<td><input type="text" id="wpspg_badge_background_color" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[badge_background_color]" value="<?php echo esc_attr( $settings['badge_background_color'] ); ?>" class="regular-text" /></td>
 					</tr>
@@ -375,6 +386,12 @@ final class Plugin {
 			$input['url_background_opacity'] ?? $defaults['url_background_opacity'],
 			0,
 			100
+		);
+
+		$settings['gradient_direction'] = $this->sanitize_choice(
+			$input['gradient_direction'] ?? $defaults['gradient_direction'],
+			array_keys( $this->get_gradient_direction_options() ),
+			$defaults['gradient_direction']
 		);
 
 		$settings['image_display_mode'] = $this->sanitize_choice(
@@ -849,7 +866,7 @@ final class Plugin {
 		}
 
 		$this->copy_article_image( $image, $source_image, $width, $height, $settings['image_display_mode'] );
-		$this->draw_gradient( $image, $width, $height, $settings['overlay_color'], absint( $settings['overlay_opacity'] ) );
+		$this->draw_gradient( $image, $width, $height, $settings['overlay_color'], absint( $settings['overlay_opacity'] ), $settings['gradient_direction'] );
 
 		$safe_area        = $this->get_safe_area_insets( $dimension, $width, $height );
 		$border_padding   = absint( $settings['border_padding'] );
@@ -1067,23 +1084,62 @@ final class Plugin {
 	}
 
 	/**
-	 * Draw a configurable-to-transparent vertical gradient.
+	 * Draw a configurable-to-transparent gradient overlay.
 	 *
-	 * @param resource $image   Image resource.
-	 * @param int      $width   Canvas width.
-	 * @param int      $height  Canvas height.
-	 * @param string   $hex     Gradient color.
-	 * @param int      $opacity Starting opacity percentage.
+	 * @param resource $image     Image resource.
+	 * @param int      $width     Canvas width.
+	 * @param int      $height    Canvas height.
+	 * @param string   $hex       Gradient color.
+	 * @param int      $opacity   Maximum opacity percentage.
+	 * @param string   $direction Gradient direction.
 	 */
-	private function draw_gradient( $image, int $width, int $height, string $hex, int $opacity ): void {
+	private function draw_gradient( $image, int $width, int $height, string $hex, int $opacity, string $direction ): void {
 		$rgb           = $this->hex_to_rgb( $hex );
 		$start_opacity = min( 100, max( 0, $opacity ) ) / 100;
 
+		if ( in_array( $direction, array( 'left_to_right', 'right_to_left', 'dark_center_light_edges_horizontal' ), true ) ) {
+			for ( $x = 0; $x < $width; $x++ ) {
+				$position  = $x / max( 1, $width - 1 );
+				$intensity = $this->get_gradient_intensity( $position, $direction );
+				$alpha     = (int) round( 127 - ( 127 * $start_opacity * $intensity ) );
+				$color     = imagecolorallocatealpha( $image, $rgb['red'], $rgb['green'], $rgb['blue'], $alpha );
+				imageline( $image, $x, 0, $x, $height, $color );
+			}
+
+			return;
+		}
+
 		for ( $y = 0; $y < $height; $y++ ) {
-			$position = $y / max( 1, $height - 1 );
-			$alpha    = (int) round( 127 - ( 127 * $start_opacity * ( 1 - $position ) ) );
-			$color    = imagecolorallocatealpha( $image, $rgb['red'], $rgb['green'], $rgb['blue'], $alpha );
+			$position  = $y / max( 1, $height - 1 );
+			$intensity = $this->get_gradient_intensity( $position, $direction );
+			$alpha     = (int) round( 127 - ( 127 * $start_opacity * $intensity ) );
+			$color     = imagecolorallocatealpha( $image, $rgb['red'], $rgb['green'], $rgb['blue'], $alpha );
 			imageline( $image, 0, $y, $width, $y, $color );
+		}
+	}
+
+	/**
+	 * Calculate the dark-overlay intensity at a gradient position.
+	 *
+	 * @param float  $position  Gradient position from 0.0 to 1.0.
+	 * @param string $direction Gradient direction.
+	 */
+	private function get_gradient_intensity( float $position, string $direction ): float {
+		$position = min( 1.0, max( 0.0, $position ) );
+
+		switch ( $direction ) {
+			case 'bottom_to_top':
+			case 'right_to_left':
+				return $position;
+
+			case 'dark_center_light_edges_vertical':
+			case 'dark_center_light_edges_horizontal':
+				return 1.0 - min( 1.0, abs( $position - 0.5 ) * 2 );
+
+			case 'top_to_bottom':
+			case 'left_to_right':
+			default:
+				return 1.0 - $position;
 		}
 	}
 
@@ -2305,7 +2361,30 @@ final class Plugin {
 			$settings['overlay_color'] = $settings['gradient_color'];
 		}
 
-		return wp_parse_args( $settings, $this->get_default_settings() );
+		$settings = wp_parse_args( $settings, $this->get_default_settings() );
+		$settings['gradient_direction'] = $this->sanitize_choice(
+			$settings['gradient_direction'],
+			array_keys( $this->get_gradient_direction_options() ),
+			$this->get_default_settings()['gradient_direction']
+		);
+
+		return $settings;
+	}
+
+	/**
+	 * Get gradient direction choices.
+	 *
+	 * @return array<string, string>
+	 */
+	private function get_gradient_direction_options(): array {
+		return array(
+			'bottom_to_top'                      => __( 'Bottom to top', 'wp-social-post-graphics' ),
+			'top_to_bottom'                      => __( 'Top to bottom', 'wp-social-post-graphics' ),
+			'left_to_right'                      => __( 'Left to right', 'wp-social-post-graphics' ),
+			'right_to_left'                      => __( 'Right to left', 'wp-social-post-graphics' ),
+			'dark_center_light_edges_vertical'   => __( 'Dark center to light edges vertical', 'wp-social-post-graphics' ),
+			'dark_center_light_edges_horizontal' => __( 'Dark center to light edges horizontal', 'wp-social-post-graphics' ),
+		);
 	}
 
 	/**
@@ -2321,6 +2400,7 @@ final class Plugin {
 			'overlay_color'             => '#000000',
 			'overlay_opacity'           => 100,
 			'gradient_color'            => '#000000',
+			'gradient_direction'        => 'top_to_bottom',
 			'badge_background_color'    => '#000000',
 			'badge_background_opacity'  => 61,
 			'url_background_color'      => '#000000',

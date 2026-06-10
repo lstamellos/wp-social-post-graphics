@@ -244,7 +244,7 @@ final class Plugin {
 								<button type="button" class="button wpspg-select-logo"><?php esc_html_e( 'Choose or upload logo', 'wp-social-post-graphics' ); ?></button>
 								<button type="button" class="button wpspg-remove-logo" <?php disabled( ! $settings['logo_attachment_id'] ); ?>><?php esc_html_e( 'Remove logo', 'wp-social-post-graphics' ); ?></button>
 							</p>
-							<p class="description"><?php esc_html_e( 'Optional logo used in generated graphics. Choose an existing image from the WordPress Media Library or upload a new one; when empty, the site custom logo or site icon is used.', 'wp-social-post-graphics' ); ?></p>
+							<p class="description"><?php esc_html_e( 'Logo used in generated graphics. Choose an existing image from the WordPress Media Library or upload a new one; when empty, generated graphics omit the logo.', 'wp-social-post-graphics' ); ?></p>
 						</td>
 					</tr>
 					<tr>
@@ -1548,23 +1548,23 @@ final class Plugin {
 	}
 
 	/**
-	 * Load the site logo image when available.
+	 * Load the configured plugin logo image when available.
 	 *
+	 * @param int $configured_logo_id Attachment ID selected in plugin settings.
 	 * @return resource|null
 	 */
 	private function get_logo_image( int $configured_logo_id = 0 ) {
-		$custom_logo_id = has_custom_logo() ? absint( get_theme_mod( 'custom_logo' ) ) : 0;
-		$logo_ids       = array_filter( array( $configured_logo_id, $custom_logo_id, absint( get_option( 'site_icon' ) ) ) );
-
-		foreach ( $logo_ids as $logo_id ) {
-			$logo_path = get_attached_file( $logo_id );
-
-			if ( $this->is_readable_image_path( $logo_path ) ) {
-				return $this->create_image_from_file( $logo_path );
-			}
+		if ( ! $configured_logo_id ) {
+			return null;
 		}
 
-		return null;
+		$logo_path = get_attached_file( $configured_logo_id );
+
+		if ( ! $this->is_readable_image_path( $logo_path ) ) {
+			return null;
+		}
+
+		return $this->create_image_from_file( $logo_path );
 	}
 
 	/**

@@ -149,48 +149,98 @@
 		var preview = document.querySelector('.wpspg-logo-preview');
 		var frame;
 
-		if (!selectButton || !logoInput || !preview || !window.wp || !window.wp.media) {
+		if (!selectButton || !logoInput || !preview) {
 			return;
 		}
 
 		function renderPlaceholder() {
-			preview.innerHTML = '<span>' + (preview.getAttribute('data-placeholder') || 'No logo selected.') + '</span>';
+			var placeholder = document.createElement('span');
+			placeholder.textContent = preview.getAttribute('data-placeholder') || 'No logo selected.';
+			preview.replaceChildren(placeholder);
+		}
+
+		function renderPreview(imageUrl) {
+			var image;
+
+			if (!imageUrl) {
+				renderPlaceholder();
+				return;
+			}
+
+			image = document.createElement('img');
+			image.className = 'wpspg-logo-preview-image';
+			image.src = imageUrl;
+			image.alt = '';
+			preview.replaceChildren(image);
+		}
+
+		function getPreviewUrl(attachment) {
+			if (!attachment) {
+				return '';
+			}
+
+			if (attachment.sizes && attachment.sizes.medium && attachment.sizes.medium.url) {
+				return attachment.sizes.medium.url;
+			}
+
+			if (attachment.sizes && attachment.sizes.thumbnail && attachment.sizes.thumbnail.url) {
+				return attachment.sizes.thumbnail.url;
+			}
+
+			return attachment.url || '';
+		}
+
+		function openLogoFrame() {
+			var currentLogoId = parseInt(logoInput.value || '0', 10);
+			var selection;
+
+			if (!window.wp || !window.wp.media) {
+				return;
+			}
+
+			if (!frame) {
+				frame = window.wp.media({
+					button: {
+						text: config.useLogoText || 'Use this logo'
+					},
+					frame: 'select',
+					library: {
+						type: 'image'
+					},
+					multiple: false,
+					title: config.chooseLogoText || 'Choose or upload logo',
+					uploader: true
+				});
+
+				frame.on('select', function () {
+					var attachment = frame.state().get('selection').first().toJSON();
+
+					logoInput.value = attachment.id || '';
+					renderPreview(getPreviewUrl(attachment));
+					if (removeButton) {
+						removeButton.disabled = false;
+					}
+				});
+			}
+
+			selection = frame.state().get('selection');
+			selection.reset();
+
+			if (currentLogoId) {
+				selection.add(window.wp.media.attachment(currentLogoId));
+			}
+
+			frame.open();
+		}
+
+		if (!window.wp || !window.wp.media) {
+			selectButton.disabled = true;
+			return;
 		}
 
 		selectButton.addEventListener('click', function (event) {
 			event.preventDefault();
-
-			if (frame) {
-				frame.open();
-				return;
-			}
-
-			frame = window.wp.media({
-				button: {
-					text: config.chooseLogoText || 'Choose logo'
-				},
-				library: {
-					type: 'image'
-				},
-				multiple: false,
-				title: config.chooseLogoText || 'Choose logo'
-			});
-
-			frame.on('select', function () {
-				var attachment = frame.state().get('selection').first().toJSON();
-				var imageUrl = attachment.sizes && attachment.sizes.medium ? attachment.sizes.medium.url : attachment.url;
-
-				logoInput.value = attachment.id || '';
-				preview.innerHTML = imageUrl ? '<img class="wpspg-logo-preview-image" src="' + imageUrl + '" alt="" />' : '';
-				if (!preview.innerHTML) {
-					renderPlaceholder();
-				}
-				if (removeButton) {
-					removeButton.disabled = false;
-				}
-			});
-
-			frame.open();
+			openLogoFrame();
 		});
 
 		if (removeButton) {

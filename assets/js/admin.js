@@ -147,10 +147,64 @@
 		var removeButton = document.querySelector('.wpspg-remove-logo');
 		var logoInput = document.querySelector('#wpspg_logo_attachment_id');
 		var preview = document.querySelector('.wpspg-logo-preview');
+		var status = document.querySelector('.wpspg-logo-status');
 		var frame;
 
 		if (!selectButton || !logoInput || !preview) {
 			return;
+		}
+
+		function updateInputValue(value) {
+			logoInput.value = value || '';
+			logoInput.dispatchEvent(new window.Event('change', {
+				bubbles: true
+			}));
+		}
+
+		function updateStatus(message, isError) {
+			if (!status) {
+				return;
+			}
+
+			status.textContent = message || '';
+			status.classList.toggle('wpspg-logo-status-error', !!isError);
+		}
+
+		function saveLogoSetting(value, successMessage) {
+			var formData;
+			var requestUrl = config.ajaxUrl || window.ajaxurl;
+
+			if (!requestUrl || !config.logoSaveNonce || !window.fetch) {
+				return;
+			}
+
+			updateStatus(config.logoSavingText || 'Saving logo…', false);
+
+			formData = new window.FormData();
+			formData.append('action', 'wpspg_save_logo');
+			formData.append('nonce', config.logoSaveNonce);
+			formData.append('logo_attachment_id', value || '');
+
+			window.fetch(requestUrl, {
+				body: formData,
+				credentials: 'same-origin',
+				method: 'POST'
+			}).then(function (response) {
+				return response.json();
+			}).then(function (response) {
+				if (!response || !response.success) {
+					updateStatus(
+						(response && response.data && response.data.message) || config.logoSaveErrorText || 'Logo could not be saved.',
+						true
+					);
+					return;
+				}
+
+				updateInputValue(response.data && response.data.logoAttachmentId ? response.data.logoAttachmentId : '');
+				updateStatus((response.data && response.data.message) || successMessage || config.logoSavedText || 'Logo saved.', false);
+			}).catch(function () {
+				updateStatus(config.logoSaveErrorText || 'Logo could not be saved.', true);
+			});
 		}
 
 		function replacePreviewContent(element) {
@@ -183,19 +237,37 @@
 		}
 
 		function getPreviewUrl(attachment) {
+			var sizes;
+
 			if (!attachment) {
 				return '';
 			}
 
-			if (attachment.sizes && attachment.sizes.medium && attachment.sizes.medium.url) {
-				return attachment.sizes.medium.url;
+			sizes = attachment.sizes || {};
+
+			if (sizes.medium && sizes.medium.url) {
+				return sizes.medium.url;
 			}
 
-			if (attachment.sizes && attachment.sizes.thumbnail && attachment.sizes.thumbnail.url) {
-				return attachment.sizes.thumbnail.url;
+			if (sizes.thumbnail && sizes.thumbnail.url) {
+				return sizes.thumbnail.url;
+			}
+
+			if (sizes.full && sizes.full.url) {
+				return sizes.full.url;
 			}
 
 			return attachment.url || '';
+		}
+
+		function getSelectedAttachment() {
+			var selection = frame.state().get('selection');
+
+			if (!selection) {
+				return null;
+			}
+
+			return selection.first() || null;
 		}
 
 		function getLogoFrame() {
@@ -219,6 +291,10 @@
 				var selection = frame.state().get('selection');
 				var attachment;
 
+				if (!selection) {
+					return;
+				}
+
 				selection.reset([]);
 
 				if (!currentLogoId) {
@@ -232,7 +308,7 @@
 			});
 
 			frame.on('select', function () {
-				var attachment = frame.state().get('selection').first();
+				var attachment = getSelectedAttachment();
 				var attachmentData;
 
 				if (!attachment) {
@@ -240,8 +316,9 @@
 				}
 
 				attachmentData = attachment.toJSON();
-				logoInput.value = attachmentData.id || '';
+				updateInputValue(attachmentData.id);
 				renderPreview(getPreviewUrl(attachmentData));
+				saveLogoSetting(attachmentData.id, config.logoSavedText);
 				if (removeButton) {
 					removeButton.disabled = false;
 				}
@@ -267,8 +344,9 @@
 		if (removeButton) {
 			removeButton.addEventListener('click', function (event) {
 				event.preventDefault();
-				logoInput.value = '';
+				updateInputValue('');
 				renderPlaceholder();
+				saveLogoSetting('', config.logoRemovedText);
 				removeButton.disabled = true;
 			});
 		}

@@ -484,7 +484,7 @@ final class Plugin {
 			wp_enqueue_script(
 				'wpspg-admin',
 				WPSPG_URL . 'assets/js/admin.js',
-				array( 'jquery' ),
+				array( 'jquery', 'media-editor', 'media-views' ),
 				WPSPG_VERSION,
 				true
 			);

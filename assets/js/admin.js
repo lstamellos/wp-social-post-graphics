@@ -1,23 +1,113 @@
 (function () {
 	'use strict';
 
-	if (!window.WPSPG || !window.WPSPG.generateUrl) {
-		return;
+	var config = window.WPSPG || {};
+	var badgeInputClass = 'wpspg-editor-badge-input';
+
+	function limitBadgeText(value) {
+		var maxLength = parseInt(config.maxBadgeLength || 120, 10);
+		return String(value || '').slice(0, maxLength);
+	}
+
+	function urlWithBadgeText(url, badgeText) {
+		var parsedUrl;
+
+		if (!url) {
+			return '';
+		}
+
+		try {
+			parsedUrl = new URL(url, window.location.origin);
+			parsedUrl.searchParams.set('category_badge_text', limitBadgeText(badgeText));
+			return parsedUrl.toString();
+		} catch (error) {
+			return url;
+		}
+	}
+
+	function updateGenerateButtonUrls(value) {
+		var badgeText = limitBadgeText(value);
+		var buttons = document.querySelectorAll('.wpspg-generate-button, .wpspg-editor-generate-button');
+
+		buttons.forEach(function (button) {
+			var baseUrl = button.getAttribute('data-wpspg-base-url') || button.href;
+			button.setAttribute('data-wpspg-base-url', baseUrl);
+			button.href = urlWithBadgeText(baseUrl, badgeText);
+		});
+	}
+
+	function bindExistingBadgeField() {
+		var input = document.querySelector('#wpspg_category_badge_text');
+		if (!input) {
+			return;
+		}
+
+		updateGenerateButtonUrls(input.value);
+		input.addEventListener('input', function () {
+			input.value = limitBadgeText(input.value);
+			updateGenerateButtonUrls(input.value);
+		});
+	}
+
+	function syncBadgeMeta(value) {
+		if (!window.wp || !window.wp.data || !config.badgeMetaKey) {
+			return;
+		}
+
+		var editor = window.wp.data.dispatch('core/editor');
+		if (!editor || !editor.editPost) {
+			return;
+		}
+
+		editor.editPost({
+			meta: (function () {
+				var meta = {};
+				meta[config.badgeMetaKey] = limitBadgeText(value);
+				return meta;
+			}())
+		});
 	}
 
 	function createGenerateButton() {
 		var button = document.createElement('a');
 		button.className = 'components-button is-secondary wpspg-editor-generate-button';
-		button.href = window.WPSPG.generateUrl;
+		button.href = config.generateUrl;
+		button.setAttribute('data-wpspg-base-url', config.generateUrl);
 		button.target = '_blank';
 		button.rel = 'noopener';
-		button.textContent = window.WPSPG.buttonText || 'Generate social graphics';
+		button.textContent = config.buttonText || 'Generate social graphics';
 
 		return button;
 	}
 
-	function injectBlockEditorButton() {
-		if (document.querySelector('.wpspg-editor-generate-button')) {
+	function createBadgeInput() {
+		var label = document.createElement('label');
+		var input = document.createElement('input');
+		var labelText = document.createElement('span');
+
+		label.className = 'wpspg-editor-badge-field';
+		labelText.className = 'screen-reader-text';
+		labelText.textContent = config.badgeTextLabel || 'Badge text';
+		input.type = 'text';
+		input.className = badgeInputClass;
+		input.maxLength = parseInt(config.maxBadgeLength || 120, 10);
+		input.placeholder = config.badgeTextLabel || 'Badge text';
+		input.value = limitBadgeText(config.badgeText || '');
+		input.addEventListener('input', function () {
+			input.value = limitBadgeText(input.value);
+			updateGenerateButtonUrls(input.value);
+			syncBadgeMeta(input.value);
+		});
+
+		label.appendChild(labelText);
+		label.appendChild(input);
+		updateGenerateButtonUrls(input.value);
+
+		return label;
+	}
+
+	function injectBlockEditorControls() {
+		if (!config.generateUrl || document.querySelector('.wpspg-editor-generate-button')) {
 			return true;
 		}
 
@@ -27,19 +117,92 @@
 		}
 
 		toolbar.insertBefore(createGenerateButton(), toolbar.firstChild);
+		toolbar.insertBefore(createBadgeInput(), toolbar.firstChild);
 		return true;
 	}
 
-	if (injectBlockEditorButton()) {
-		return;
+	function initEditorControls() {
+		bindExistingBadgeField();
+
+		if (!config.generateUrl) {
+			return;
+		}
+
+		if (injectBlockEditorControls()) {
+			return;
+		}
+
+		var attempts = 0;
+		var interval = window.setInterval(function () {
+			attempts += 1;
+
+			if (injectBlockEditorControls() || attempts > 40) {
+				window.clearInterval(interval);
+			}
+		}, 250);
 	}
 
-	var attempts = 0;
-	var interval = window.setInterval(function () {
-		attempts += 1;
+	function initLogoSelector() {
+		var selectButton = document.querySelector('.wpspg-select-logo');
+		var removeButton = document.querySelector('.wpspg-remove-logo');
+		var logoInput = document.querySelector('#wpspg_logo_attachment_id');
+		var preview = document.querySelector('.wpspg-logo-preview');
+		var frame;
 
-		if (injectBlockEditorButton() || attempts > 40) {
-			window.clearInterval(interval);
+		if (!selectButton || !logoInput || !preview || !window.wp || !window.wp.media) {
+			return;
 		}
-	}, 250);
-})();
+
+		function renderPlaceholder() {
+			preview.innerHTML = '<span>' + (preview.getAttribute('data-placeholder') || 'No logo selected.') + '</span>';
+		}
+
+		selectButton.addEventListener('click', function (event) {
+			event.preventDefault();
+
+			if (frame) {
+				frame.open();
+				return;
+			}
+
+			frame = window.wp.media({
+				button: {
+					text: config.chooseLogoText || 'Choose logo'
+				},
+				library: {
+					type: 'image'
+				},
+				multiple: false,
+				title: config.chooseLogoText || 'Choose logo'
+			});
+
+			frame.on('select', function () {
+				var attachment = frame.state().get('selection').first().toJSON();
+				var imageUrl = attachment.sizes && attachment.sizes.medium ? attachment.sizes.medium.url : attachment.url;
+
+				logoInput.value = attachment.id || '';
+				preview.innerHTML = imageUrl ? '<img class="wpspg-logo-preview-image" src="' + imageUrl + '" alt="" />' : '';
+				if (!preview.innerHTML) {
+					renderPlaceholder();
+				}
+				if (removeButton) {
+					removeButton.disabled = false;
+				}
+			});
+
+			frame.open();
+		});
+
+		if (removeButton) {
+			removeButton.addEventListener('click', function (event) {
+				event.preventDefault();
+				logoInput.value = '';
+				renderPlaceholder();
+				removeButton.disabled = true;
+			});
+		}
+	}
+
+	initLogoSelector();
+	initEditorControls();
+}());

@@ -35,6 +35,11 @@ final class Plugin {
 	private const DIMENSION_META = '_wpspg_dimension';
 
 	/**
+	 * Post meta key used to store an optional category badge text override.
+	 */
+	private const CATEGORY_BADGE_META = '_wpspg_category_badge_text';
+
+	/**
 	 * Notice transient prefix.
 	 */
 	private const NOTICE_PREFIX = 'wpspg_notice_';
@@ -115,12 +120,14 @@ final class Plugin {
 	 */
 	private function __construct() {
 		add_action( 'init', array( $this, 'register_image_sizes' ) );
+		add_action( 'init', array( $this, 'register_category_badge_meta' ) );
 		add_action( 'admin_init', array( $this, 'register_settings' ) );
 		add_action( 'admin_menu', array( $this, 'register_settings_page' ) );
 		add_action( 'add_meta_boxes', array( $this, 'register_meta_box' ) );
 		add_action( 'post_submitbox_misc_actions', array( $this, 'render_submitbox_button' ) );
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_admin_assets' ) );
 		add_action( 'admin_post_wpspg_generate', array( $this, 'handle_generate_request' ) );
+		add_action( 'save_post', array( $this, 'save_category_badge_override' ) );
 		add_action( 'transition_post_status', array( $this, 'generate_when_published' ), 10, 3 );
 		add_action( 'admin_notices', array( $this, 'render_admin_notice' ) );
 		add_action( 'pre_get_posts', array( $this, 'filter_generated_media_library' ) );
@@ -133,6 +140,28 @@ final class Plugin {
 	public function register_image_sizes(): void {
 		foreach ( self::DIMENSIONS as $key => $dimension ) {
 			add_image_size( 'wpspg-' . $key, $dimension['width'], $dimension['height'], true );
+		}
+	}
+
+	/**
+	 * Register the category badge override post meta for editor use.
+	 */
+	public function register_category_badge_meta(): void {
+		foreach ( $this->get_supported_post_types() as $post_type ) {
+			register_post_meta(
+				$post_type,
+				self::CATEGORY_BADGE_META,
+				array(
+					'auth_callback'     => static function (): bool {
+						return current_user_can( 'edit_posts' );
+					},
+					'default'           => '',
+					'sanitize_callback' => array( $this, 'sanitize_category_badge_text' ),
+					'show_in_rest'      => true,
+					'single'            => true,
+					'type'              => 'string',
+				)
+			);
 		}
 	}
 
@@ -205,6 +234,20 @@ final class Plugin {
 				<h2><?php esc_html_e( 'Design', 'wp-social-post-graphics' ); ?></h2>
 				<table class="form-table" role="presentation">
 					<tr>
+						<th scope="row"><label for="wpspg_logo_attachment_id"><?php esc_html_e( 'Logo', 'wp-social-post-graphics' ); ?></label></th>
+						<td>
+							<input type="hidden" id="wpspg_logo_attachment_id" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[logo_attachment_id]" value="<?php echo esc_attr( (string) $settings['logo_attachment_id'] ); ?>" />
+							<div class="wpspg-logo-preview" data-placeholder="<?php esc_attr_e( 'No logo selected.', 'wp-social-post-graphics' ); ?>">
+								<?php echo $this->get_logo_preview_markup( absint( $settings['logo_attachment_id'] ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+							</div>
+							<p>
+								<button type="button" class="button wpspg-select-logo"><?php esc_html_e( 'Choose logo', 'wp-social-post-graphics' ); ?></button>
+								<button type="button" class="button wpspg-remove-logo" <?php disabled( ! $settings['logo_attachment_id'] ); ?>><?php esc_html_e( 'Remove logo', 'wp-social-post-graphics' ); ?></button>
+							</p>
+							<p class="description"><?php esc_html_e( 'Optional logo used in generated graphics. When empty, the site custom logo or site icon is used.', 'wp-social-post-graphics' ); ?></p>
+						</td>
+					</tr>
+					<tr>
 						<th scope="row"><label for="wpspg_text_color"><?php esc_html_e( 'Text color', 'wp-social-post-graphics' ); ?></label></th>
 						<td><input type="text" id="wpspg_text_color" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[text_color]" value="<?php echo esc_attr( $settings['text_color'] ); ?>" class="regular-text" /></td>
 					</tr>
@@ -213,8 +256,8 @@ final class Plugin {
 						<td><input type="text" id="wpspg_accent_color" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[accent_color]" value="<?php echo esc_attr( $settings['accent_color'] ); ?>" class="regular-text" /></td>
 					</tr>
 					<tr>
-						<th scope="row"><label for="wpspg_gradient_color"><?php esc_html_e( 'Gradient color', 'wp-social-post-graphics' ); ?></label></th>
-						<td><input type="text" id="wpspg_gradient_color" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[gradient_color]" value="<?php echo esc_attr( $settings['gradient_color'] ); ?>" class="regular-text" /></td>
+						<th scope="row"><label for="wpspg_overlay_color"><?php esc_html_e( 'Overlay color', 'wp-social-post-graphics' ); ?></label></th>
+						<td><input type="text" id="wpspg_overlay_color" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[overlay_color]" value="<?php echo esc_attr( $settings['overlay_color'] ); ?>" class="regular-text" /></td>
 					</tr>
 					<tr>
 						<th scope="row"><label for="wpspg_custom_font_path"><?php esc_html_e( 'Custom font file path', 'wp-social-post-graphics' ); ?></label></th>
@@ -265,12 +308,18 @@ final class Plugin {
 			$settings['dimensions'] = $defaults['dimensions'];
 		}
 
-		foreach ( array( 'text_color', 'accent_color', 'gradient_color' ) as $color_key ) {
+		if ( ! isset( $input['overlay_color'] ) && isset( $input['gradient_color'] ) ) {
+			$input['overlay_color'] = $input['gradient_color'];
+		}
+
+		foreach ( array( 'text_color', 'accent_color', 'overlay_color' ) as $color_key ) {
 			$raw_color = $input[ $color_key ] ?? '';
 			$color     = is_scalar( $raw_color ) ? sanitize_hex_color( wp_unslash( $raw_color ) ) : '';
 
 			$settings[ $color_key ] = $color ?: $defaults[ $color_key ];
 		}
+
+		$settings['logo_attachment_id'] = $this->sanitize_logo_attachment_id( $input['logo_attachment_id'] ?? $defaults['logo_attachment_id'] );
 
 		if ( isset( $input['custom_font_path'] ) && is_scalar( $input['custom_font_path'] ) ) {
 			$settings['custom_font_path'] = $this->sanitize_custom_font_path( wp_unslash( $input['custom_font_path'] ) );
@@ -344,6 +393,7 @@ final class Plugin {
 
 		?>
 		<div class="misc-pub-section wpspg-submitbox-action">
+			<?php $this->render_category_badge_override_field( $post->ID ); ?>
 			<?php $this->render_generate_button( $post->ID, 'button' ); ?>
 		</div>
 		<?php
@@ -362,6 +412,26 @@ final class Plugin {
 			WPSPG_VERSION
 		);
 
+		if ( 'settings_page_wp-social-post-graphics' === $hook_suffix ) {
+			wp_enqueue_media();
+			wp_enqueue_script(
+				'wpspg-admin',
+				WPSPG_URL . 'assets/js/admin.js',
+				array( 'media-editor' ),
+				WPSPG_VERSION,
+				true
+			);
+			wp_localize_script(
+				'wpspg-admin',
+				'WPSPG',
+				array(
+					'chooseLogoText' => esc_html__( 'Choose logo', 'wp-social-post-graphics' ),
+					'settingsPage'   => true,
+				)
+			);
+			return;
+		}
+
 		if ( ! in_array( $hook_suffix, array( 'post.php', 'post-new.php' ), true ) ) {
 			return;
 		}
@@ -375,7 +445,7 @@ final class Plugin {
 		wp_enqueue_script(
 			'wpspg-admin',
 			WPSPG_URL . 'assets/js/admin.js',
-			array(),
+			array( 'wp-data' ),
 			WPSPG_VERSION,
 			true
 		);
@@ -383,9 +453,13 @@ final class Plugin {
 			'wpspg-admin',
 			'WPSPG',
 			array(
-				'postId'      => $post_id,
-				'generateUrl' => $post_id ? $this->get_generate_url( $post_id ) : '',
-				'buttonText'  => esc_html__( 'Generate social graphics', 'wp-social-post-graphics' ),
+				'badgeMetaKey'     => self::CATEGORY_BADGE_META,
+				'badgeText'        => $post_id ? $this->get_category_badge_override( $post_id ) : '',
+				'badgeTextLabel'   => esc_html__( 'Badge text', 'wp-social-post-graphics' ),
+				'buttonText'       => esc_html__( 'Generate social graphics', 'wp-social-post-graphics' ),
+				'generateUrl'      => $post_id ? $this->get_generate_url( $post_id ) : '',
+				'maxBadgeLength'  => 120,
+				'postId'           => $post_id,
 			)
 		);
 	}
@@ -401,6 +475,10 @@ final class Plugin {
 		}
 
 		check_admin_referer( 'wpspg_generate_' . $post_id );
+
+		if ( isset( $_GET['category_badge_text'] ) ) {
+			$this->update_category_badge_override( $post_id, wp_unslash( $_GET['category_badge_text'] ) );
+		}
 
 		$result = $this->generate_graphics_for_post( $post_id, true );
 		$this->store_generation_notice( $post_id, $result );
@@ -581,7 +659,7 @@ final class Plugin {
 		}
 
 		$settings = $this->get_settings();
-		$logo     = $this->get_logo_image();
+		$logo     = $this->get_logo_image( absint( $settings['logo_attachment_id'] ) );
 
 		foreach ( $settings['dimensions'] as $dimension_key ) {
 			if ( empty( self::DIMENSIONS[ $dimension_key ] ) ) {
@@ -654,7 +732,7 @@ final class Plugin {
 		}
 
 		$this->copy_cover_image( $image, $source_image, $width, $height );
-		$this->draw_gradient( $image, $width, $height, $settings['gradient_color'] );
+		$this->draw_gradient( $image, $width, $height, $settings['overlay_color'] );
 
 		$safe_area        = $this->get_safe_area_insets( $dimension, $width, $height );
 		$border_padding   = absint( $settings['border_padding'] );
@@ -981,6 +1059,62 @@ final class Plugin {
 	}
 
 	/**
+	 * Save the category badge text override from the classic editor.
+	 *
+	 * @param int $post_id Post ID.
+	 */
+	public function save_category_badge_override( int $post_id ): void {
+		if ( wp_is_post_autosave( $post_id ) || wp_is_post_revision( $post_id ) ) {
+			return;
+		}
+
+		if ( ! isset( $_POST['wpspg_category_badge_nonce'] ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['wpspg_category_badge_nonce'] ) ), 'wpspg_category_badge_' . $post_id ) ) {
+			return;
+		}
+
+		if ( ! current_user_can( 'edit_post', $post_id ) ) {
+			return;
+		}
+
+		$this->update_category_badge_override( $post_id, wp_unslash( $_POST['wpspg_category_badge_text'] ?? '' ) );
+	}
+
+	/**
+	 * Render the category badge override field.
+	 *
+	 * @param int $post_id Post ID.
+	 */
+	private function render_category_badge_override_field( int $post_id ): void {
+		if ( ! current_user_can( 'edit_post', $post_id ) ) {
+			return;
+		}
+
+		?>
+		<div class="wpspg-category-badge-field">
+			<?php wp_nonce_field( 'wpspg_category_badge_' . $post_id, 'wpspg_category_badge_nonce' ); ?>
+			<label for="wpspg_category_badge_text"><?php esc_html_e( 'Badge text', 'wp-social-post-graphics' ); ?></label>
+			<input type="text" id="wpspg_category_badge_text" name="wpspg_category_badge_text" value="<?php echo esc_attr( $this->get_category_badge_override( $post_id ) ); ?>" maxlength="120" class="widefat wpspg-category-badge-input" />
+			<p class="description"><?php esc_html_e( 'Optional replacement for the generated category badge text. Max 120 characters.', 'wp-social-post-graphics' ); ?></p>
+		</div>
+		<?php
+	}
+
+	/**
+	 * Get admin preview markup for the selected logo.
+	 *
+	 * @param int $attachment_id Attachment ID.
+	 */
+	private function get_logo_preview_markup( int $attachment_id ): string {
+		if ( ! $attachment_id ) {
+			return '<span>' . esc_html__( 'No logo selected.', 'wp-social-post-graphics' ) . '</span>';
+		}
+
+		$image = wp_get_attachment_image( $attachment_id, 'medium', false, array( 'class' => 'wpspg-logo-preview-image' ) );
+
+		return $image ?: '<span>' . esc_html__( 'Selected logo could not be previewed.', 'wp-social-post-graphics' ) . '</span>';
+	}
+
+	/**
 	 * Render a generate button for a post.
 	 *
 	 * @param int    $post_id Post ID.
@@ -1127,6 +1261,11 @@ final class Plugin {
 	 * @param WP_Post $post Source post.
 	 */
 	private function get_post_meta_label( WP_Post $post ): string {
+		$override = $this->get_category_badge_override( $post->ID );
+		if ( '' !== $override ) {
+			return strtoupper( $override . ' · ' . get_the_date( '', $post ) );
+		}
+
 		$categories = get_the_category( $post->ID );
 		$category   = $categories ? $categories[0]->name : get_post_type( $post );
 
@@ -1138,9 +1277,9 @@ final class Plugin {
 	 *
 	 * @return resource|null
 	 */
-	private function get_logo_image() {
+	private function get_logo_image( int $configured_logo_id = 0 ) {
 		$custom_logo_id = has_custom_logo() ? absint( get_theme_mod( 'custom_logo' ) ) : 0;
-		$logo_ids       = array_filter( array( $custom_logo_id, absint( get_option( 'site_icon' ) ) ) );
+		$logo_ids       = array_filter( array( $configured_logo_id, $custom_logo_id, absint( get_option( 'site_icon' ) ) ) );
 
 		foreach ( $logo_ids as $logo_id ) {
 			$logo_path = get_attached_file( $logo_id );
@@ -1629,6 +1768,63 @@ final class Plugin {
 	}
 
 	/**
+	 * Sanitize the configured logo attachment ID.
+	 *
+	 * @param mixed $value Raw attachment ID.
+	 */
+	private function sanitize_logo_attachment_id( $value ): int {
+		$attachment_id = $this->get_request_absint( $value );
+		if ( ! $attachment_id ) {
+			return 0;
+		}
+
+		$mime_type = get_post_mime_type( $attachment_id );
+
+		return is_string( $mime_type ) && 0 === strpos( $mime_type, 'image/' ) ? $attachment_id : 0;
+	}
+
+	/**
+	 * Sanitize category badge text.
+	 *
+	 * @param mixed $value Raw text.
+	 */
+	public function sanitize_category_badge_text( $value ): string {
+		if ( ! is_scalar( $value ) ) {
+			return '';
+		}
+
+		$text = sanitize_text_field( (string) $value );
+
+		return function_exists( 'mb_substr' ) ? mb_substr( $text, 0, 120 ) : substr( $text, 0, 120 );
+	}
+
+	/**
+	 * Get the stored category badge text override.
+	 *
+	 * @param int $post_id Post ID.
+	 */
+	private function get_category_badge_override( int $post_id ): string {
+		return $this->sanitize_category_badge_text( get_post_meta( $post_id, self::CATEGORY_BADGE_META, true ) );
+	}
+
+	/**
+	 * Update the stored category badge text override.
+	 *
+	 * @param int   $post_id Post ID.
+	 * @param mixed $value   Raw text.
+	 */
+	private function update_category_badge_override( int $post_id, $value ): void {
+		$text = $this->sanitize_category_badge_text( $value );
+
+		if ( '' === $text ) {
+			delete_post_meta( $post_id, self::CATEGORY_BADGE_META );
+			return;
+		}
+
+		update_post_meta( $post_id, self::CATEGORY_BADGE_META, $text );
+	}
+
+	/**
 	 * Sanitize an integer value and clamp it to a range.
 	 *
 	 * @param mixed $value Raw value.
@@ -1711,8 +1907,13 @@ final class Plugin {
 	 */
 	private function get_settings(): array {
 		$settings = get_option( self::OPTION_NAME, array() );
+		$settings = is_array( $settings ) ? $settings : array();
 
-		return wp_parse_args( is_array( $settings ) ? $settings : array(), $this->get_default_settings() );
+		if ( ! isset( $settings['overlay_color'] ) && isset( $settings['gradient_color'] ) ) {
+			$settings['overlay_color'] = $settings['gradient_color'];
+		}
+
+		return wp_parse_args( $settings, $this->get_default_settings() );
 	}
 
 	/**
@@ -1722,14 +1923,16 @@ final class Plugin {
 	 */
 	private function get_default_settings(): array {
 		return array(
-			'dimensions'       => array_keys( self::DIMENSIONS ),
-			'text_color'       => '#ffffff',
-			'accent_color'     => '#ffffff',
-			'gradient_color'   => '#000000',
-			'custom_font_path' => '',
-			'border_thickness' => 2,
-			'border_padding'   => 20,
-			'border_radius'    => 15,
+			'dimensions'          => array_keys( self::DIMENSIONS ),
+			'text_color'          => '#ffffff',
+			'accent_color'        => '#ffffff',
+			'overlay_color'       => '#000000',
+			'gradient_color'      => '#000000',
+			'logo_attachment_id'  => 0,
+			'custom_font_path'    => '',
+			'border_thickness'    => 2,
+			'border_padding'      => 20,
+			'border_radius'       => 15,
 		);
 	}
 

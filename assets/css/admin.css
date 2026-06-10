@@ -17,3 +17,48 @@
 	text-align: center;
 	width: 90px;
 }
+
+.wpspg-logo-preview {
+	align-items: center;
+	background: #fff;
+	border: 1px solid #c3c4c7;
+	display: inline-flex;
+	justify-content: center;
+	min-height: 80px;
+	min-width: 160px;
+	padding: 12px;
+}
+
+.wpspg-logo-preview-image {
+	display: block;
+	max-height: 120px;
+	max-width: 240px;
+}
+
+.wpspg-category-badge-field {
+	margin-bottom: 8px;
+}
+
+.wpspg-category-badge-field label {
+	display: block;
+	font-weight: 600;
+	margin-bottom: 4px;
+}
+
+.wpspg-category-badge-field .description {
+	margin: 4px 0 8px;
+}
+
+.wpspg-editor-badge-field {
+	align-items: center;
+	display: inline-flex;
+	margin-right: 8px;
+}
+
+.wpspg-editor-badge-input {
+	border: 1px solid #949494;
+	border-radius: 2px;
+	min-height: 32px;
+	padding: 0 8px;
+	width: 180px;
+}

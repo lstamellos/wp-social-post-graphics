@@ -241,10 +241,10 @@ final class Plugin {
 								<?php echo $this->get_logo_preview_markup( absint( $settings['logo_attachment_id'] ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 							</div>
 							<p>
-								<button type="button" class="button wpspg-select-logo"><?php esc_html_e( 'Choose logo', 'wp-social-post-graphics' ); ?></button>
+								<button type="button" class="button wpspg-select-logo"><?php esc_html_e( 'Choose or upload logo', 'wp-social-post-graphics' ); ?></button>
 								<button type="button" class="button wpspg-remove-logo" <?php disabled( ! $settings['logo_attachment_id'] ); ?>><?php esc_html_e( 'Remove logo', 'wp-social-post-graphics' ); ?></button>
 							</p>
-							<p class="description"><?php esc_html_e( 'Optional logo used in generated graphics. When empty, the site custom logo or site icon is used.', 'wp-social-post-graphics' ); ?></p>
+							<p class="description"><?php esc_html_e( 'Optional logo used in generated graphics. Choose an existing image from the WordPress Media Library or upload a new one; when empty, the site custom logo or site icon is used.', 'wp-social-post-graphics' ); ?></p>
 						</td>
 					</tr>
 					<tr>
@@ -484,7 +484,7 @@ final class Plugin {
 			wp_enqueue_script(
 				'wpspg-admin',
 				WPSPG_URL . 'assets/js/admin.js',
-				array( 'media-editor' ),
+				array( 'jquery' ),
 				WPSPG_VERSION,
 				true
 			);
@@ -492,7 +492,8 @@ final class Plugin {
 				'wpspg-admin',
 				'WPSPG',
 				array(
-					'chooseLogoText' => esc_html__( 'Choose logo', 'wp-social-post-graphics' ),
+					'chooseLogoText' => esc_html__( 'Choose or upload logo', 'wp-social-post-graphics' ),
+					'useLogoText'    => esc_html__( 'Use this logo', 'wp-social-post-graphics' ),
 					'settingsPage'   => true,
 				)
 			);

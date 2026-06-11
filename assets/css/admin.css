@@ -93,3 +93,28 @@
 	gap: 4px;
 	white-space: nowrap;
 }
+
+.wpspg-inline-controls {
+	align-items: center;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+.wpspg-inline-controls input[type="number"] {
+	width: 80px;
+}
+
+.wpspg-editor-sidebar-actions,
+.wpspg-editor-classic-actions {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 10px 0;
+}
+
+.wpspg-editor-sidebar-actions .components-button,
+.wpspg-editor-classic-actions .button {
+	justify-content: center;
+	text-align: center;
+}

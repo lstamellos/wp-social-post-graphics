@@ -40,9 +40,9 @@ final class Plugin {
 	private const CATEGORY_BADGE_META = '_wpspg_category_badge_text';
 
 	/**
-	 * Post meta key used to hide the publication date in the badge.
+	 * Post meta key used to show the publication date in the badge.
 	 */
-	private const HIDE_DATE_META = '_wpspg_hide_post_date';
+	private const SHOW_DATE_META = '_wpspg_show_post_date';
 
 	/**
 	 * Notice transient prefix.
@@ -172,7 +172,7 @@ final class Plugin {
 
 			register_post_meta(
 				$post_type,
-				self::HIDE_DATE_META,
+				self::SHOW_DATE_META,
 				array(
 					'auth_callback'     => $auth_callback,
 					'default'           => false,
@@ -308,6 +308,14 @@ final class Plugin {
 						<td><input type="number" id="wpspg_badge_background_radius" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[badge_background_radius]" min="0" max="120" value="<?php echo esc_attr( (string) $settings['badge_background_radius'] ); ?>" /> px</td>
 					</tr>
 					<tr>
+						<th scope="row"><label for="wpspg_badge_outline_width"><?php esc_html_e( 'Badge outline width', 'wp-social-post-graphics' ); ?></label></th>
+						<td><input type="number" id="wpspg_badge_outline_width" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[badge_outline_width]" min="0" max="20" value="<?php echo esc_attr( (string) $settings['badge_outline_width'] ); ?>" /> px</td>
+					</tr>
+					<tr>
+						<th scope="row"><label for="wpspg_badge_outline_color"><?php esc_html_e( 'Badge outline color', 'wp-social-post-graphics' ); ?></label></th>
+						<td><input type="text" id="wpspg_badge_outline_color" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[badge_outline_color]" value="<?php echo esc_attr( $settings['badge_outline_color'] ); ?>" class="regular-text" /></td>
+					</tr>
+					<tr>
 						<th scope="row"><label for="wpspg_url_background_color"><?php esc_html_e( 'URL background color', 'wp-social-post-graphics' ); ?></label></th>
 						<td><input type="text" id="wpspg_url_background_color" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[url_background_color]" value="<?php echo esc_attr( $settings['url_background_color'] ); ?>" class="regular-text" /></td>
 					</tr>
@@ -329,11 +337,11 @@ final class Plugin {
 					<tr>
 						<th scope="row"><?php esc_html_e( 'Date display', 'wp-social-post-graphics' ); ?></th>
 						<td>
-							<label for="wpspg_hide_dates_by_default">
-								<input type="checkbox" id="wpspg_hide_dates_by_default" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[hide_dates_by_default]" value="1" <?php checked( $settings['hide_dates_by_default'] ); ?> />
-								<?php esc_html_e( 'Hide dates in generated badges for all posts', 'wp-social-post-graphics' ); ?>
+							<label for="wpspg_date_display_enabled">
+								<input type="checkbox" id="wpspg_date_display_enabled" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[date_display_enabled]" value="1" <?php checked( $settings['date_display_enabled'] ); ?> />
+								<?php esc_html_e( 'Enable post dates in generated badges', 'wp-social-post-graphics' ); ?>
 							</label>
-							<p class="description"><?php esc_html_e( 'Editors can still hide dates per post; this option omits dates globally.', 'wp-social-post-graphics' ); ?></p>
+							<p class="description"><?php esc_html_e( 'When enabled, editors can opt in to showing dates per post. Dates are hidden everywhere when this is off.', 'wp-social-post-graphics' ); ?></p>
 						</td>
 					</tr>
 					<tr>
@@ -485,14 +493,14 @@ final class Plugin {
 			$input['overlay_color'] = $input['gradient_color'];
 		}
 
-		foreach ( array( 'text_color', 'accent_color', 'overlay_color', 'badge_background_color', 'url_background_color', 'frame_outline_color', 'frame_shadow_color', 'badge_shadow_color', 'title_shadow_color' ) as $color_key ) {
+		foreach ( array( 'text_color', 'accent_color', 'overlay_color', 'badge_background_color', 'badge_outline_color', 'url_background_color', 'frame_outline_color', 'frame_shadow_color', 'badge_shadow_color', 'title_shadow_color' ) as $color_key ) {
 			$raw_color = $input[ $color_key ] ?? '';
 			$color     = is_scalar( $raw_color ) ? sanitize_hex_color( wp_unslash( $raw_color ) ) : '';
 
 			$settings[ $color_key ] = $color ?: $defaults[ $color_key ];
 		}
 
-		$settings['hide_dates_by_default'] = ! empty( $input['hide_dates_by_default'] );
+		$settings['date_display_enabled'] = ! empty( $input['date_display_enabled'] );
 		if ( isset( $input['custom_site_url_text'] ) && is_scalar( $input['custom_site_url_text'] ) ) {
 			$settings['custom_site_url_text'] = $this->sanitize_limited_text( wp_unslash( $input['custom_site_url_text'] ), 120 );
 		}
@@ -516,6 +524,11 @@ final class Plugin {
 			$input['badge_background_radius'] ?? $defaults['badge_background_radius'],
 			0,
 			120
+		);
+		$settings['badge_outline_width'] = $this->sanitize_ranged_absint(
+			$input['badge_outline_width'] ?? $defaults['badge_outline_width'],
+			0,
+			20
 		);
 		$settings['url_background_radius'] = $this->sanitize_ranged_absint(
 			$input['url_background_radius'] ?? $defaults['url_background_radius'],
@@ -731,11 +744,12 @@ final class Plugin {
 			'WPSPG',
 			array(
 				'badgeMetaKey'     => self::CATEGORY_BADGE_META,
-				'hideDateMetaKey'  => self::HIDE_DATE_META,
+				'showDateMetaKey'  => self::SHOW_DATE_META,
 				'badgeText'        => $post_id ? $this->get_category_badge_override( $post_id ) : '',
 				'badgeTextLabel'   => esc_html__( 'Badge text', 'wp-social-post-graphics' ),
-				'hideDate'         => $post_id ? $this->get_hide_post_date( $post_id ) : false,
-				'hideDateLabel'    => esc_html__( 'Hide post date', 'wp-social-post-graphics' ),
+				'showDate'         => $post_id ? $this->get_show_post_date( $post_id ) : false,
+				'showDateLabel'    => esc_html__( 'Show post date', 'wp-social-post-graphics' ),
+				'dateDisplayEnabled' => ! empty( $this->get_settings()['date_display_enabled'] ),
 				'buttonText'       => esc_html__( 'Generate social graphics', 'wp-social-post-graphics' ),
 				'generateUrl'      => $post_id ? $this->get_generate_url( $post_id ) : '',
 				'hasGenerated'     => (bool) $has_generated_graphics,
@@ -805,8 +819,8 @@ final class Plugin {
 			$this->update_category_badge_override( $post_id, wp_unslash( $_GET['category_badge_text'] ) );
 		}
 
-		if ( isset( $_GET['hide_post_date'] ) ) {
-			$this->update_hide_post_date( $post_id, $this->sanitize_boolean_meta( wp_unslash( $_GET['hide_post_date'] ) ) );
+		if ( isset( $_GET['show_post_date'] ) ) {
+			$this->update_show_post_date( $post_id, $this->sanitize_boolean_meta( wp_unslash( $_GET['show_post_date'] ) ) );
 		}
 
 		$result = $this->generate_graphics_for_post( $post_id, true );
@@ -1127,6 +1141,11 @@ final class Plugin {
 		}
 
 		$this->draw_rounded_filled_rectangle( $image, $content_left, $meta_top, $content_left + $meta_width, $meta_top + $meta_height, absint( $settings['badge_background_radius'] ), $meta_bg );
+		$badge_outline_width = absint( $settings['badge_outline_width'] ?? 0 );
+		if ( 0 < $badge_outline_width ) {
+			$badge_outline_color = $this->allocate_hex_color( $image, $settings['badge_outline_color'] ?? '#ffffff' );
+			$this->draw_rounded_border( $image, $content_left, $meta_top, $content_left + $meta_width, $meta_top + $meta_height, absint( $settings['badge_background_radius'] ), $badge_outline_width, $badge_outline_color, 'solid' );
+		}
 		$this->draw_text( $image, $meta_text, $content_left + 14, $meta_top + $meta_height - 11, $meta_size, $text_color, $badge_font_path );
 
 		$title          = $this->decode_text_for_image( trim( get_the_title( $post ) ) );
@@ -1436,10 +1455,66 @@ final class Plugin {
 	 * @param int      $blur   Shadow spread/blur radius.
 	 */
 	private function draw_shadowed_rounded_rectangle( $image, int $x1, int $y1, int $x2, int $y2, int $radius, int $color, int $offset, int $blur ): void {
-		$steps = max( 1, min( 12, (int) ceil( $blur / 4 ) ) );
-		for ( $step = $steps; $step >= 1; $step-- ) {
-			$spread = (int) round( $blur * ( $step / $steps ) );
-			$this->draw_rounded_filled_rectangle( $image, $x1 + $offset - $spread, $y1 + $offset - $spread, $x2 + $offset + $spread, $y2 + $offset + $spread, $radius + $spread, $color );
+		$shadow_layer = $this->create_transparent_layer_like( $image );
+		if ( ! $shadow_layer ) {
+			return;
+		}
+
+		$shadow_color = $this->copy_color_to_image( $shadow_layer, $image, $color );
+		$this->draw_rounded_filled_rectangle( $shadow_layer, $x1 + $offset, $y1 + $offset, $x2 + $offset, $y2 + $offset, $radius, $shadow_color );
+		$this->apply_shadow_blur( $shadow_layer, $blur );
+		imagecopy( $image, $shadow_layer, 0, 0, 0, 0, imagesx( $image ), imagesy( $image ) );
+		imagedestroy( $shadow_layer );
+	}
+
+	/**
+	 * Create a transparent layer matching another image.
+	 *
+	 * @param resource $image Source image.
+	 * @return resource|null
+	 */
+	private function create_transparent_layer_like( $image ) {
+		$layer = imagecreatetruecolor( imagesx( $image ), imagesy( $image ) );
+		if ( ! $layer ) {
+			return null;
+		}
+
+		imagealphablending( $layer, false );
+		imagesavealpha( $layer, true );
+		$transparent = imagecolorallocatealpha( $layer, 0, 0, 0, 127 );
+		imagefilledrectangle( $layer, 0, 0, imagesx( $layer ) - 1, imagesy( $layer ) - 1, $transparent );
+		imagealphablending( $layer, true );
+
+		return $layer;
+	}
+
+	/**
+	 * Allocate a color on one image by copying the RGBA values from another.
+	 *
+	 * @param resource $target       Target image.
+	 * @param resource $source       Source image.
+	 * @param int      $source_color Source color index.
+	 */
+	private function copy_color_to_image( $target, $source, int $source_color ): int {
+		$rgba = imagecolorsforindex( $source, $source_color );
+
+		return imagecolorallocatealpha( $target, $rgba['red'], $rgba['green'], $rgba['blue'], $rgba['alpha'] ?? 0 );
+	}
+
+	/**
+	 * Apply a multi-pass Gaussian blur to a shadow layer for smoother diffusion.
+	 *
+	 * @param resource $layer Shadow layer.
+	 * @param int      $blur  Requested blur radius.
+	 */
+	private function apply_shadow_blur( $layer, int $blur ): void {
+		if ( 0 >= $blur || ! defined( 'IMG_FILTER_GAUSSIAN_BLUR' ) ) {
+			return;
+		}
+
+		$passes = max( 1, min( 12, (int) ceil( $blur / 6 ) ) );
+		for ( $pass = 0; $pass < $passes; $pass++ ) {
+			imagefilter( $layer, IMG_FILTER_GAUSSIAN_BLUR );
 		}
 	}
 
@@ -1514,11 +1589,16 @@ final class Plugin {
 	 * @param int      $blur       Shadow spread/blur radius.
 	 */
 	private function draw_shadowed_rounded_border( $image, int $x1, int $y1, int $x2, int $y2, int $radius, int $thickness, int $color, string $line_type, int $offset, int $blur ): void {
-		$steps = max( 1, min( 12, (int) ceil( $blur / 4 ) ) );
-		for ( $step = $steps; $step >= 1; $step-- ) {
-			$spread = (int) round( $blur * ( $step / $steps ) );
-			$this->draw_rounded_border( $image, $x1 + $offset - $spread, $y1 + $offset - $spread, $x2 + $offset + $spread, $y2 + $offset + $spread, $radius + $spread, $thickness + $spread, $color, $line_type );
+		$shadow_layer = $this->create_transparent_layer_like( $image );
+		if ( ! $shadow_layer ) {
+			return;
 		}
+
+		$shadow_color = $this->copy_color_to_image( $shadow_layer, $image, $color );
+		$this->draw_rounded_border( $shadow_layer, $x1 + $offset, $y1 + $offset, $x2 + $offset, $y2 + $offset, $radius, $thickness, $shadow_color, $line_type );
+		$this->apply_shadow_blur( $shadow_layer, $blur );
+		imagecopy( $image, $shadow_layer, 0, 0, 0, 0, imagesx( $image ), imagesy( $image ) );
+		imagedestroy( $shadow_layer );
 	}
 
 	/**
@@ -1787,7 +1867,7 @@ final class Plugin {
 		}
 
 		$this->update_category_badge_override( $post_id, wp_unslash( $_POST['wpspg_category_badge_text'] ?? '' ) );
-		$this->update_hide_post_date( $post_id, isset( $_POST['wpspg_hide_post_date'] ) );
+		$this->update_show_post_date( $post_id, isset( $_POST['wpspg_show_post_date'] ) );
 	}
 
 	/**
@@ -1800,16 +1880,21 @@ final class Plugin {
 			return;
 		}
 
+		$settings             = $this->get_settings();
+		$date_display_enabled = ! empty( $settings['date_display_enabled'] );
+
 		?>
 		<div class="wpspg-category-badge-field">
 			<?php wp_nonce_field( 'wpspg_category_badge_' . $post_id, 'wpspg_category_badge_nonce' ); ?>
 			<label for="wpspg_category_badge_text"><?php esc_html_e( 'Badge text', 'wp-social-post-graphics' ); ?></label>
 			<input type="text" id="wpspg_category_badge_text" name="wpspg_category_badge_text" value="<?php echo esc_attr( $this->get_category_badge_override( $post_id ) ); ?>" maxlength="120" class="widefat wpspg-category-badge-input" />
-			<label class="wpspg-hide-date-field" for="wpspg_hide_post_date">
-				<input type="checkbox" id="wpspg_hide_post_date" name="wpspg_hide_post_date" value="1" <?php checked( $this->get_hide_post_date( $post_id ) ); ?> />
-				<?php esc_html_e( 'Hide post date', 'wp-social-post-graphics' ); ?>
-			</label>
-			<p class="description"><?php esc_html_e( 'Optional replacement for the generated category badge text. Max 120 characters. Check Hide post date to omit the date from generated badges.', 'wp-social-post-graphics' ); ?></p>
+			<?php if ( $date_display_enabled ) : ?>
+				<label class="wpspg-show-date-field" for="wpspg_show_post_date">
+					<input type="checkbox" id="wpspg_show_post_date" name="wpspg_show_post_date" value="1" <?php checked( $this->get_show_post_date( $post_id ) ); ?> />
+					<?php esc_html_e( 'Show post date', 'wp-social-post-graphics' ); ?>
+				</label>
+			<?php endif; ?>
+			<p class="description"><?php esc_html_e( 'Optional replacement for the generated category badge text. Max 120 characters. When date display is enabled in settings, check Show post date to include the date in generated badges.', 'wp-social-post-graphics' ); ?></p>
 		</div>
 		<?php
 	}
@@ -1979,7 +2064,7 @@ final class Plugin {
 		$override = $this->get_category_badge_override( $post->ID );
 		$label    = '' !== $override ? $override : $this->get_default_category_badge_text( $post );
 
-		if ( ! $this->get_hide_post_date( $post->ID ) ) {
+		if ( $this->get_show_post_date( $post->ID ) ) {
 			$label .= ' · ' . get_the_date( '', $post );
 		}
 
@@ -2189,12 +2274,16 @@ final class Plugin {
 	 * @param int      $blur      Shadow blur radius.
 	 */
 	private function draw_text_shadow( $image, string $text, int $x, int $baseline, int $font_size, int $color, string $font_path, int $offset, int $blur ): void {
-		$steps = max( 1, min( 8, (int) ceil( $blur / 4 ) ) );
-		for ( $step = $steps; $step >= 1; $step-- ) {
-			$spread = (int) round( $blur * ( $step / $steps ) );
-			$this->draw_text( $image, $text, $x + $offset + $spread, $baseline + $offset, $font_size, $color, $font_path );
-			$this->draw_text( $image, $text, $x + $offset, $baseline + $offset + $spread, $font_size, $color, $font_path );
+		$shadow_layer = $this->create_transparent_layer_like( $image );
+		if ( ! $shadow_layer ) {
+			return;
 		}
+
+		$shadow_color = $this->copy_color_to_image( $shadow_layer, $image, $color );
+		$this->draw_text( $shadow_layer, $text, $x + $offset, $baseline + $offset, $font_size, $shadow_color, $font_path );
+		$this->apply_shadow_blur( $shadow_layer, $blur );
+		imagecopy( $image, $shadow_layer, 0, 0, 0, 0, imagesx( $image ), imagesy( $image ) );
+		imagedestroy( $shadow_layer );
 	}
 
 	/**
@@ -2627,31 +2716,31 @@ final class Plugin {
 	}
 
 	/**
-	 * Get whether the generated badge should omit the post date.
+	 * Get whether the generated badge should include the post date.
 	 *
 	 * @param int $post_id Post ID.
 	 */
-	private function get_hide_post_date( int $post_id ): bool {
+	private function get_show_post_date( int $post_id ): bool {
 		$settings = $this->get_settings();
 
-		return ! empty( $settings['hide_dates_by_default'] ) || $this->sanitize_boolean_meta( get_post_meta( $post_id, self::HIDE_DATE_META, true ) );
+		return ! empty( $settings['date_display_enabled'] ) && $this->sanitize_boolean_meta( get_post_meta( $post_id, self::SHOW_DATE_META, true ) );
 	}
 
 	/**
-	 * Update whether the generated badge should omit the post date.
+	 * Update whether the generated badge should include the post date.
 	 *
 	 * @param int   $post_id Post ID.
 	 * @param mixed $value   Raw boolean-like value.
 	 */
-	private function update_hide_post_date( int $post_id, $value ): void {
-		$hide_date = $this->sanitize_boolean_meta( $value );
+	private function update_show_post_date( int $post_id, $value ): void {
+		$show_date = $this->sanitize_boolean_meta( $value );
 
-		if ( ! $hide_date ) {
-			delete_post_meta( $post_id, self::HIDE_DATE_META );
+		if ( ! $show_date ) {
+			delete_post_meta( $post_id, self::SHOW_DATE_META );
 			return;
 		}
 
-		update_post_meta( $post_id, self::HIDE_DATE_META, true );
+		update_post_meta( $post_id, self::SHOW_DATE_META, true );
 	}
 
 	/**
@@ -2825,7 +2914,7 @@ final class Plugin {
 	private function get_default_settings(): array {
 		return array(
 			'dimensions'                => array_keys( self::DIMENSIONS ),
-			'hide_dates_by_default'     => false,
+			'date_display_enabled'     => false,
 			'text_color'                => '#ffffff',
 			'accent_color'              => '#ffffff',
 			'overlay_color'             => '#000000',
@@ -2835,6 +2924,8 @@ final class Plugin {
 			'badge_background_color'    => '#000000',
 			'badge_background_opacity'  => 61,
 			'badge_background_radius'   => 0,
+			'badge_outline_width'       => 0,
+			'badge_outline_color'       => '#ffffff',
 			'frame_outline_width'       => 0,
 			'frame_outline_color'       => '#000000',
 			'url_background_color'      => '#000000',

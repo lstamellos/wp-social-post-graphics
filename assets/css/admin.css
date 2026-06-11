@@ -71,7 +71,7 @@
 	width: 180px;
 }
 
-.wpspg-hide-date-field {
+.wpspg-show-date-field {
 	display: block;
 	margin-top: 6px;
 }
@@ -87,7 +87,7 @@
 	margin-right: 0;
 }
 
-.wpspg-editor-hide-date-field {
+.wpspg-editor-show-date-field {
 	align-items: center;
 	display: inline-flex;
 	gap: 4px;

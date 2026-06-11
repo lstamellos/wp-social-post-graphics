@@ -3,13 +3,14 @@
 
 	var config = window.WPSPG || {};
 	var badgeInputClass = 'wpspg-editor-badge-input';
+	var hideDateInputClass = 'wpspg-editor-hide-date-input';
 
 	function limitBadgeText(value) {
 		var maxLength = parseInt(config.maxBadgeLength || 120, 10);
 		return String(value || '').slice(0, maxLength);
 	}
 
-	function urlWithBadgeText(url, badgeText) {
+	function urlWithBadgeOptions(url, badgeText, hideDate) {
 		var parsedUrl;
 
 		if (!url) {
@@ -19,20 +20,27 @@
 		try {
 			parsedUrl = new URL(url, window.location.origin);
 			parsedUrl.searchParams.set('category_badge_text', limitBadgeText(badgeText));
+			parsedUrl.searchParams.set('hide_post_date', hideDate ? '1' : '0');
 			return parsedUrl.toString();
 		} catch (error) {
 			return url;
 		}
 	}
 
+	function isHideDateChecked() {
+		var input = document.querySelector('#wpspg_hide_post_date, .' + hideDateInputClass);
+		return input ? !!input.checked : !!config.hideDate;
+	}
+
 	function updateGenerateButtonUrls(value) {
 		var badgeText = limitBadgeText(value);
+		var hideDate = isHideDateChecked();
 		var buttons = document.querySelectorAll('.wpspg-generate-button, .wpspg-editor-generate-button');
 
 		buttons.forEach(function (button) {
 			var baseUrl = button.getAttribute('data-wpspg-base-url') || button.href;
 			button.setAttribute('data-wpspg-base-url', baseUrl);
-			button.href = urlWithBadgeText(baseUrl, badgeText);
+			button.href = urlWithBadgeOptions(baseUrl, badgeText, hideDate);
 		});
 	}
 
@@ -47,6 +55,13 @@
 			input.value = limitBadgeText(input.value);
 			updateGenerateButtonUrls(input.value);
 		});
+
+		var hideDate = document.querySelector('#wpspg_hide_post_date');
+		if (hideDate) {
+			hideDate.addEventListener('change', function () {
+				updateGenerateButtonUrls(input.value);
+			});
+		}
 	}
 
 	function syncBadgeMeta(value) {
@@ -68,6 +83,26 @@
 		});
 	}
 
+
+	function syncHideDateMeta(value) {
+		if (!window.wp || !window.wp.data || !config.hideDateMetaKey) {
+			return;
+		}
+
+		var editor = window.wp.data.dispatch('core/editor');
+		if (!editor || !editor.editPost) {
+			return;
+		}
+
+		editor.editPost({
+			meta: (function () {
+				var meta = {};
+				meta[config.hideDateMetaKey] = !!value;
+				return meta;
+			}())
+		});
+	}
+
 	function createGenerateButton() {
 		var button = document.createElement('a');
 		button.className = 'components-button is-secondary wpspg-editor-generate-button';
@@ -80,11 +115,15 @@
 		return button;
 	}
 
-	function createBadgeInput() {
+	function createBadgeControls() {
+		var wrapper = document.createElement('span');
 		var label = document.createElement('label');
 		var input = document.createElement('input');
 		var labelText = document.createElement('span');
+		var hideDateLabel = document.createElement('label');
+		var hideDateInput = document.createElement('input');
 
+		wrapper.className = 'wpspg-editor-badge-controls';
 		label.className = 'wpspg-editor-badge-field';
 		labelText.className = 'screen-reader-text';
 		labelText.textContent = config.badgeTextLabel || 'Badge text';
@@ -99,11 +138,24 @@
 			syncBadgeMeta(input.value);
 		});
 
+		hideDateLabel.className = 'wpspg-editor-hide-date-field';
+		hideDateInput.type = 'checkbox';
+		hideDateInput.className = hideDateInputClass;
+		hideDateInput.checked = !!config.hideDate;
+		hideDateInput.addEventListener('change', function () {
+			updateGenerateButtonUrls(input.value);
+			syncHideDateMeta(hideDateInput.checked);
+		});
+
 		label.appendChild(labelText);
 		label.appendChild(input);
+		hideDateLabel.appendChild(hideDateInput);
+		hideDateLabel.appendChild(document.createTextNode(config.hideDateLabel || 'Hide post date'));
+		wrapper.appendChild(label);
+		wrapper.appendChild(hideDateLabel);
 		updateGenerateButtonUrls(input.value);
 
-		return label;
+		return wrapper;
 	}
 
 	function injectBlockEditorControls() {
@@ -117,7 +169,7 @@
 		}
 
 		toolbar.insertBefore(createGenerateButton(), toolbar.firstChild);
-		toolbar.insertBefore(createBadgeInput(), toolbar.firstChild);
+		toolbar.insertBefore(createBadgeControls(), toolbar.firstChild);
 		return true;
 	}
 

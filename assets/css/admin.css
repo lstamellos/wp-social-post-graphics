@@ -70,3 +70,26 @@
 	padding: 0 8px;
 	width: 180px;
 }
+
+.wpspg-hide-date-field {
+	display: block;
+	margin-top: 6px;
+}
+
+.wpspg-editor-badge-controls {
+	align-items: center;
+	display: inline-flex;
+	gap: 8px;
+	margin-right: 8px;
+}
+
+.wpspg-editor-badge-controls .wpspg-editor-badge-field {
+	margin-right: 0;
+}
+
+.wpspg-editor-hide-date-field {
+	align-items: center;
+	display: inline-flex;
+	gap: 4px;
+	white-space: nowrap;
+}

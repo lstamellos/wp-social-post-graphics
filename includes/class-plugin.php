@@ -222,13 +222,14 @@ final class Plugin {
 
 		$settings = $this->get_settings();
 		?>
-		<div class="wrap">
+		<div class="wrap wpspg-settings-wrap">
 			<h1><?php esc_html_e( 'Social Post Graphics', 'wp-social-post-graphics' ); ?></h1>
 			<form method="post" action="options.php">
 				<?php settings_fields( 'wpspg_settings' ); ?>
-				<h2><?php esc_html_e( 'Image dimensions', 'wp-social-post-graphics' ); ?></h2>
-				<p><?php esc_html_e( 'Choose which common social media graphics should be generated when a post is published or regenerated.', 'wp-social-post-graphics' ); ?></p>
-				<table class="widefat striped wpspg-settings-table">
+				<div class="wpspg-settings-card">
+					<h2><?php esc_html_e( 'Image dimensions', 'wp-social-post-graphics' ); ?></h2>
+					<p><?php esc_html_e( 'Choose which common social media graphics should be generated when a post is published or regenerated.', 'wp-social-post-graphics' ); ?></p>
+					<table class="widefat striped wpspg-settings-table">
 					<thead>
 						<tr>
 							<th scope="col"><?php esc_html_e( 'Generate', 'wp-social-post-graphics' ); ?></th>
@@ -239,20 +240,25 @@ final class Plugin {
 					</thead>
 					<tbody>
 						<?php foreach ( self::DIMENSIONS as $key => $dimension ) : ?>
+							<?php $dimension_field_id = 'wpspg_dimension_' . $key; ?>
 							<tr>
 								<td>
-									<input type="checkbox" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[dimensions][]" value="<?php echo esc_attr( $key ); ?>" <?php checked( in_array( $key, $settings['dimensions'], true ) ); ?> />
+									<input type="checkbox" id="<?php echo esc_attr( $dimension_field_id ); ?>" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[dimensions][]" value="<?php echo esc_attr( $key ); ?>" <?php checked( in_array( $key, $settings['dimensions'], true ) ); ?> />
 								</td>
-								<td><?php echo esc_html( $dimension['label'] ); ?></td>
+								<td><label for="<?php echo esc_attr( $dimension_field_id ); ?>"><?php echo esc_html( $dimension['label'] ); ?></label></td>
 								<td><?php echo esc_html( $dimension['width'] . ' × ' . $dimension['height'] ); ?></td>
 								<td><?php echo esc_html( $dimension['description'] ); ?></td>
 							</tr>
 						<?php endforeach; ?>
 					</tbody>
-				</table>
+					</table>
+				</div>
 
-				<h2><?php esc_html_e( 'Design', 'wp-social-post-graphics' ); ?></h2>
-				<table class="form-table" role="presentation">
+				<div class="wpspg-settings-card">
+					<h2><?php esc_html_e( 'Design', 'wp-social-post-graphics' ); ?></h2>
+					<p><?php esc_html_e( 'Fine-tune how generated graphics combine the featured image, brand elements, text, badges, and frame.', 'wp-social-post-graphics' ); ?></p>
+					<table class="form-table wpspg-design-settings-table" role="presentation">
+					<?php $this->render_settings_section_row( __( 'Brand and source image', 'wp-social-post-graphics' ), __( 'Set the reusable brand asset and choose how featured images are placed on each canvas.', 'wp-social-post-graphics' ) ); ?>
 					<tr>
 						<th scope="row"><label for="wpspg_logo_attachment_id"><?php esc_html_e( 'Logo', 'wp-social-post-graphics' ); ?></label></th>
 						<td>
@@ -268,6 +274,17 @@ final class Plugin {
 							<p class="description"><?php esc_html_e( 'Logo used in generated graphics. Choose an existing JPEG, PNG, GIF, WebP, or AVIF image from the WordPress Media Library or upload a new one. Logo changes are saved immediately.', 'wp-social-post-graphics' ); ?></p>
 						</td>
 					</tr>
+					<tr>
+						<th scope="row"><label for="wpspg_image_display_mode"><?php esc_html_e( 'Article image display', 'wp-social-post-graphics' ); ?></label></th>
+						<td>
+							<select id="wpspg_image_display_mode" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[image_display_mode]">
+								<option value="centered_contained_blur" <?php selected( $settings['image_display_mode'], 'centered_contained_blur' ); ?>><?php esc_html_e( 'Centered-contained with blurred fill', 'wp-social-post-graphics' ); ?></option>
+								<option value="fit_width_cropped" <?php selected( $settings['image_display_mode'], 'fit_width_cropped' ); ?>><?php esc_html_e( 'Cover canvas with centered crop', 'wp-social-post-graphics' ); ?></option>
+							</select>
+							<p class="description"><?php esc_html_e( 'Choose how each article featured image is placed before text, backgrounds, and frame are added.', 'wp-social-post-graphics' ); ?></p>
+						</td>
+					</tr>
+					<?php $this->render_settings_section_row( __( 'Color and overlay', 'wp-social-post-graphics' ), __( 'Control global text, frame, and readability overlay colors.', 'wp-social-post-graphics' ) ); ?>
 					<tr>
 						<th scope="row"><label for="wpspg_text_color"><?php esc_html_e( 'Text color', 'wp-social-post-graphics' ); ?></label></th>
 						<td><input type="text" id="wpspg_text_color" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[text_color]" value="<?php echo esc_attr( $settings['text_color'] ); ?>" class="regular-text" /></td>
@@ -295,6 +312,7 @@ final class Plugin {
 							<p class="description"><?php esc_html_e( 'Choose where the overlay is darkest and how it fades toward the lighter edge or edges.', 'wp-social-post-graphics' ); ?></p>
 						</td>
 					</tr>
+					<?php $this->render_settings_section_row( __( 'Badges and metadata', 'wp-social-post-graphics' ), __( 'Style category/date and site URL badges, and decide whether editors can show post dates.', 'wp-social-post-graphics' ) ); ?>
 					<tr>
 						<th scope="row"><label for="wpspg_badge_background_color"><?php esc_html_e( 'Badge background color', 'wp-social-post-graphics' ); ?></label></th>
 						<td><input type="text" id="wpspg_badge_background_color" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[badge_background_color]" value="<?php echo esc_attr( $settings['badge_background_color'] ); ?>" class="regular-text" /></td>
@@ -344,16 +362,7 @@ final class Plugin {
 							<p class="description"><?php esc_html_e( 'When enabled, editors can opt in to showing dates per post. Dates are hidden everywhere when this is off.', 'wp-social-post-graphics' ); ?></p>
 						</td>
 					</tr>
-					<tr>
-						<th scope="row"><label for="wpspg_image_display_mode"><?php esc_html_e( 'Article image display', 'wp-social-post-graphics' ); ?></label></th>
-						<td>
-							<select id="wpspg_image_display_mode" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[image_display_mode]">
-								<option value="centered_contained_blur" <?php selected( $settings['image_display_mode'], 'centered_contained_blur' ); ?>><?php esc_html_e( 'Centered-contained with blurred fill', 'wp-social-post-graphics' ); ?></option>
-								<option value="fit_width_cropped" <?php selected( $settings['image_display_mode'], 'fit_width_cropped' ); ?>><?php esc_html_e( 'Cover canvas with centered crop', 'wp-social-post-graphics' ); ?></option>
-							</select>
-							<p class="description"><?php esc_html_e( 'Choose how each article featured image is placed before text, backgrounds, and frame are added.', 'wp-social-post-graphics' ); ?></p>
-						</td>
-					</tr>
+					<?php $this->render_settings_section_row( __( 'Typography', 'wp-social-post-graphics' ), __( 'Optionally override fonts and sizes for titles, badges, and URL text.', 'wp-social-post-graphics' ) ); ?>
 					<tr>
 						<th scope="row"><label for="wpspg_custom_font_path"><?php esc_html_e( 'Custom title font file path', 'wp-social-post-graphics' ); ?></label></th>
 						<td>
@@ -390,6 +399,7 @@ final class Plugin {
 							<p class="description"><?php esc_html_e( 'Set to 0 to auto-size the URL badge text for each generated format.', 'wp-social-post-graphics' ); ?></p>
 						</td>
 					</tr>
+					<?php $this->render_settings_section_row( __( 'Frame and shadows', 'wp-social-post-graphics' ), __( 'Adjust the inset frame, outlines, and optional shadows used to add depth.', 'wp-social-post-graphics' ) ); ?>
 					<tr>
 						<th scope="row"><label for="wpspg_frame_outline_width"><?php esc_html_e( 'Frame outline width', 'wp-social-post-graphics' ); ?></label></th>
 						<td><input type="number" id="wpspg_frame_outline_width" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[frame_outline_width]" min="0" max="20" value="<?php echo esc_attr( (string) $settings['frame_outline_width'] ); ?>" /> px</td>
@@ -423,10 +433,29 @@ final class Plugin {
 					<?php $this->render_shadow_settings_row( 'frame', __( 'Frame drop shadow', 'wp-social-post-graphics' ), $settings ); ?>
 					<?php $this->render_shadow_settings_row( 'badge', __( 'Badge drop shadow', 'wp-social-post-graphics' ), $settings ); ?>
 					<?php $this->render_shadow_settings_row( 'title', __( 'Title letter drop shadow', 'wp-social-post-graphics' ), $settings ); ?>
-				</table>
+					</table>
+				</div>
 				<?php submit_button(); ?>
 			</form>
 		</div>
+		<?php
+	}
+
+
+	/**
+	 * Render a visual section divider inside the design settings table.
+	 *
+	 * @param string $title       Section heading.
+	 * @param string $description Short explanation for the grouped controls.
+	 */
+	private function render_settings_section_row( string $title, string $description ): void {
+		?>
+		<tr class="wpspg-settings-section-row">
+			<th scope="row" colspan="2">
+				<h3><?php echo esc_html( $title ); ?></h3>
+				<p><?php echo esc_html( $description ); ?></p>
+			</th>
+		</tr>
 		<?php
 	}
 

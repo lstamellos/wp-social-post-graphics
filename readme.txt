@@ -4,7 +4,7 @@ Tags: social media, images, open graph, posts, sharing
 Requires at least: 6.0
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.9.2
+Stable tag: 0.9.3
 License: GPL-3.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -12,9 +12,9 @@ Generate branded social media graphics from each post's featured image.
 
 == Description ==
 
-WP Social Post Graphics generates share-ready images for common social media dimensions using each post's featured image, title, category, date, plugin-selected website logo, and site address.
+WP Social Post Graphics generates share-ready images for common social media dimensions using each post's featured image, title, category, optional date, plugin-selected website logo, and site address.
 
-The generated artwork includes configurable featured-image placement, a configurable dark-to-transparent overlay for title readability, a configurable inset frame, a top-left category/date meta box, the plugin-selected website logo on the bottom-left frame, and the site address on the bottom-right frame.
+The generated artwork includes configurable featured-image placement, a configurable dark-to-transparent overlay for title readability, a configurable inset frame, a top-left category/date meta box with per-post date hiding, the plugin-selected website logo on the bottom-left frame, and the site address on the bottom-right frame.
 
 The first release includes:
 
@@ -22,7 +22,7 @@ The first release includes:
 * Manual editor buttons for older published posts.
 * A filtered Media Library view containing all generated graphics for the post.
 * Common social dimensions: Open Graph/Facebook/LinkedIn, X/Twitter landscape, square, portrait, stories, and Pinterest pin.
-* Settings for dimensions, the website logo, colors, custom font path, image placement, frame thickness, frame padding, frame radius, frame line type, overlay opacity, badge background, and URL/logo background.
+* Settings for dimensions, the website logo, colors, custom font path, image placement, frame thickness, frame padding, frame radius, frame line type, frame outline, overlay opacity, badge background, and URL/logo background.
 * Uninstall cleanup for plugin-owned post metadata.
 
 == Installation ==
@@ -47,6 +47,10 @@ The plugin can generate Open Graph/Facebook/LinkedIn landscape, X/Twitter landsc
 The generator uses a configured custom font path when provided, otherwise it attempts to locate a font in the active theme before falling back to a server font.
 
 == Changelog ==
+
+= 0.9.3 =
+* Decode HTML entities in generated title and badge text.
+* Add per-post generated badge date hiding and configurable frame outline options.
 
 = 0.9.2 =
 * Initial WordPress plugin scaffold with social graphic generation.

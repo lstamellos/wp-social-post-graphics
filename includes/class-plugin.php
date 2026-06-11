@@ -40,6 +40,11 @@ final class Plugin {
 	private const CATEGORY_BADGE_META = '_wpspg_category_badge_text';
 
 	/**
+	 * Post meta key used to hide the publication date in the badge.
+	 */
+	private const HIDE_DATE_META = '_wpspg_hide_post_date';
+
+	/**
 	 * Notice transient prefix.
 	 */
 	private const NOTICE_PREFIX = 'wpspg_notice_';
@@ -120,7 +125,7 @@ final class Plugin {
 	 */
 	private function __construct() {
 		add_action( 'init', array( $this, 'register_image_sizes' ) );
-		add_action( 'init', array( $this, 'register_category_badge_meta' ) );
+		add_action( 'init', array( $this, 'register_article_badge_meta' ) );
 		add_action( 'admin_init', array( $this, 'register_settings' ) );
 		add_action( 'admin_menu', array( $this, 'register_settings_page' ) );
 		add_action( 'add_meta_boxes', array( $this, 'register_meta_box' ) );
@@ -128,7 +133,7 @@ final class Plugin {
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_admin_assets' ) );
 		add_action( 'admin_post_wpspg_generate', array( $this, 'handle_generate_request' ) );
 		add_action( 'wp_ajax_wpspg_save_logo', array( $this, 'handle_save_logo_request' ) );
-		add_action( 'save_post', array( $this, 'save_category_badge_override' ) );
+		add_action( 'save_post', array( $this, 'save_article_badge_options' ) );
 		add_action( 'transition_post_status', array( $this, 'generate_when_published' ), 10, 3 );
 		add_action( 'admin_notices', array( $this, 'render_admin_notice' ) );
 		add_action( 'pre_get_posts', array( $this, 'filter_generated_media_library' ) );
@@ -147,20 +152,35 @@ final class Plugin {
 	/**
 	 * Register the category badge override post meta for editor use.
 	 */
-	public function register_category_badge_meta(): void {
+	public function register_article_badge_meta(): void {
 		foreach ( $this->get_supported_post_types() as $post_type ) {
+			$auth_callback = static function ( $allowed, string $meta_key, int $post_id ): bool {
+				return current_user_can( 'edit_post', $post_id );
+			};
+
 			register_post_meta(
 				$post_type,
 				self::CATEGORY_BADGE_META,
 				array(
-					'auth_callback'     => static function ( $allowed, string $meta_key, int $post_id ): bool {
-						return current_user_can( 'edit_post', $post_id );
-					},
+					'auth_callback'     => $auth_callback,
 					'default'           => '',
 					'sanitize_callback' => array( $this, 'sanitize_category_badge_text' ),
 					'show_in_rest'      => true,
 					'single'            => true,
 					'type'              => 'string',
+				)
+			);
+
+			register_post_meta(
+				$post_type,
+				self::HIDE_DATE_META,
+				array(
+					'auth_callback'     => $auth_callback,
+					'default'           => false,
+					'sanitize_callback' => array( $this, 'sanitize_boolean_meta' ),
+					'show_in_rest'      => true,
+					'single'            => true,
+					'type'              => 'boolean',
 				)
 			);
 		}
@@ -332,6 +352,14 @@ final class Plugin {
 						</td>
 					</tr>
 					<tr>
+						<th scope="row"><label for="wpspg_frame_outline_width"><?php esc_html_e( 'Frame outline width', 'wp-social-post-graphics' ); ?></label></th>
+						<td><input type="number" id="wpspg_frame_outline_width" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[frame_outline_width]" min="0" max="20" value="<?php echo esc_attr( (string) $settings['frame_outline_width'] ); ?>" /> px</td>
+					</tr>
+					<tr>
+						<th scope="row"><label for="wpspg_frame_outline_color"><?php esc_html_e( 'Frame outline color', 'wp-social-post-graphics' ); ?></label></th>
+						<td><input type="text" id="wpspg_frame_outline_color" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[frame_outline_color]" value="<?php echo esc_attr( $settings['frame_outline_color'] ); ?>" class="regular-text" /></td>
+					</tr>
+					<tr>
 						<th scope="row"><label for="wpspg_border_thickness"><?php esc_html_e( 'Frame thickness', 'wp-social-post-graphics' ); ?></label></th>
 						<td><input type="number" id="wpspg_border_thickness" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[border_thickness]" min="0" max="20" value="<?php echo esc_attr( (string) $settings['border_thickness'] ); ?>" /> px</td>
 					</tr>
@@ -387,7 +415,7 @@ final class Plugin {
 			$input['overlay_color'] = $input['gradient_color'];
 		}
 
-		foreach ( array( 'text_color', 'accent_color', 'overlay_color', 'badge_background_color', 'url_background_color' ) as $color_key ) {
+		foreach ( array( 'text_color', 'accent_color', 'overlay_color', 'badge_background_color', 'url_background_color', 'frame_outline_color' ) as $color_key ) {
 			$raw_color = $input[ $color_key ] ?? '';
 			$color     = is_scalar( $raw_color ) ? sanitize_hex_color( wp_unslash( $raw_color ) ) : '';
 
@@ -439,6 +467,12 @@ final class Plugin {
 				$settings[ $font_key ] = $this->sanitize_custom_font_path( wp_unslash( $input[ $font_key ] ) );
 			}
 		}
+
+		$settings['frame_outline_width'] = $this->sanitize_ranged_absint(
+			$input['frame_outline_width'] ?? $defaults['frame_outline_width'],
+			0,
+			20
+		);
 
 		$settings['border_thickness'] = $this->sanitize_ranged_absint(
 			$input['border_thickness'] ?? $defaults['border_thickness'],
@@ -581,8 +615,11 @@ final class Plugin {
 			'WPSPG',
 			array(
 				'badgeMetaKey'     => self::CATEGORY_BADGE_META,
+				'hideDateMetaKey'  => self::HIDE_DATE_META,
 				'badgeText'        => $post_id ? $this->get_category_badge_override( $post_id ) : '',
 				'badgeTextLabel'   => esc_html__( 'Badge text', 'wp-social-post-graphics' ),
+				'hideDate'         => $post_id ? $this->get_hide_post_date( $post_id ) : false,
+				'hideDateLabel'    => esc_html__( 'Hide post date', 'wp-social-post-graphics' ),
 				'buttonText'       => esc_html__( 'Generate social graphics', 'wp-social-post-graphics' ),
 				'generateUrl'      => $post_id ? $this->get_generate_url( $post_id ) : '',
 				'maxBadgeLength'  => 120,
@@ -646,6 +683,10 @@ final class Plugin {
 
 		if ( isset( $_GET['category_badge_text'] ) ) {
 			$this->update_category_badge_override( $post_id, wp_unslash( $_GET['category_badge_text'] ) );
+		}
+
+		if ( isset( $_GET['hide_post_date'] ) ) {
+			$this->update_hide_post_date( $post_id, $this->sanitize_boolean_meta( wp_unslash( $_GET['hide_post_date'] ) ) );
 		}
 
 		$result = $this->generate_graphics_for_post( $post_id, true );
@@ -906,7 +947,9 @@ final class Plugin {
 		$border_padding   = absint( $settings['border_padding'] );
 		$border_thickness = absint( $settings['border_thickness'] );
 		$border_radius    = absint( $settings['border_radius'] );
+		$outline_width    = absint( $settings['frame_outline_width'] ?? 0 );
 		$accent_color     = $this->allocate_hex_color( $image, $settings['accent_color'] );
+		$outline_color    = $this->allocate_hex_color( $image, $settings['frame_outline_color'] ?? '#000000' );
 		$text_color       = $this->allocate_hex_color( $image, $settings['text_color'] );
 		$meta_bg          = $this->allocate_hex_color_alpha( $image, $settings['badge_background_color'], $this->opacity_to_gd_alpha( absint( $settings['badge_background_opacity'] ) ) );
 		$font_path        = $this->get_font_path();
@@ -926,6 +969,10 @@ final class Plugin {
 		if ( $frame_bottom <= $frame_top ) {
 			$frame_top    = $border_padding;
 			$frame_bottom = $height - $border_padding;
+		}
+
+		if ( 0 < $outline_width ) {
+			$this->draw_rounded_border( $image, $frame_left, $frame_top, $frame_right, $frame_bottom, $border_radius, $border_thickness + ( $outline_width * 2 ), $outline_color, $settings['border_line_type'] );
 		}
 
 		$this->draw_rounded_border( $image, $frame_left, $frame_top, $frame_right, $frame_bottom, $border_radius, $border_thickness, $accent_color, $settings['border_line_type'] );
@@ -952,7 +999,7 @@ final class Plugin {
 		$this->draw_rounded_filled_rectangle( $image, $content_left, $meta_top, $content_left + $meta_width, $meta_top + $meta_height, absint( $settings['badge_background_radius'] ), $meta_bg );
 		$this->draw_text( $image, $meta_text, $content_left + 14, $meta_top + $meta_height - 11, $meta_size, $text_color, $badge_font_path );
 
-		$title          = trim( get_the_title( $post ) );
+		$title          = $this->decode_text_for_image( trim( get_the_title( $post ) ) );
 		$title          = '' === $title ? esc_html__( 'Untitled', 'wp-social-post-graphics' ) : $title;
 		$title_size     = max( 24, (int) round( $width * 0.056 ) );
 		$min_title_size = max( 18, (int) round( min( $width, $height ) * 0.035 ) );
@@ -1543,7 +1590,7 @@ final class Plugin {
 	 *
 	 * @param int $post_id Post ID.
 	 */
-	public function save_category_badge_override( int $post_id ): void {
+	public function save_article_badge_options( int $post_id ): void {
 		if ( wp_is_post_autosave( $post_id ) || wp_is_post_revision( $post_id ) ) {
 			return;
 		}
@@ -1557,6 +1604,7 @@ final class Plugin {
 		}
 
 		$this->update_category_badge_override( $post_id, wp_unslash( $_POST['wpspg_category_badge_text'] ?? '' ) );
+		$this->update_hide_post_date( $post_id, isset( $_POST['wpspg_hide_post_date'] ) );
 	}
 
 	/**
@@ -1574,7 +1622,11 @@ final class Plugin {
 			<?php wp_nonce_field( 'wpspg_category_badge_' . $post_id, 'wpspg_category_badge_nonce' ); ?>
 			<label for="wpspg_category_badge_text"><?php esc_html_e( 'Badge text', 'wp-social-post-graphics' ); ?></label>
 			<input type="text" id="wpspg_category_badge_text" name="wpspg_category_badge_text" value="<?php echo esc_attr( $this->get_category_badge_override( $post_id ) ); ?>" maxlength="120" class="widefat wpspg-category-badge-input" />
-			<p class="description"><?php esc_html_e( 'Optional replacement for the generated category badge text. Max 120 characters.', 'wp-social-post-graphics' ); ?></p>
+			<label class="wpspg-hide-date-field" for="wpspg_hide_post_date">
+				<input type="checkbox" id="wpspg_hide_post_date" name="wpspg_hide_post_date" value="1" <?php checked( $this->get_hide_post_date( $post_id ) ); ?> />
+				<?php esc_html_e( 'Hide post date', 'wp-social-post-graphics' ); ?>
+			</label>
+			<p class="description"><?php esc_html_e( 'Optional replacement for the generated category badge text. Max 120 characters. Check Hide post date to omit the date from generated badges.', 'wp-social-post-graphics' ); ?></p>
 		</div>
 		<?php
 	}
@@ -1742,14 +1794,24 @@ final class Plugin {
 	 */
 	private function get_post_meta_label( WP_Post $post ): string {
 		$override = $this->get_category_badge_override( $post->ID );
-		if ( '' !== $override ) {
-			return strtoupper( $override . ' · ' . get_the_date( '', $post ) );
+		$label    = '' !== $override ? $override : $this->get_default_category_badge_text( $post );
+
+		if ( ! $this->get_hide_post_date( $post->ID ) ) {
+			$label .= ' · ' . get_the_date( '', $post );
 		}
 
-		$categories = get_the_category( $post->ID );
-		$category   = $categories ? $categories[0]->name : get_post_type( $post );
+		return strtoupper( $this->decode_text_for_image( $label ) );
+	}
 
-		return strtoupper( $category . ' · ' . get_the_date( '', $post ) );
+	/**
+	 * Get the default category badge text for a post.
+	 *
+	 * @param WP_Post $post Source post.
+	 */
+	private function get_default_category_badge_text( WP_Post $post ): string {
+		$categories = get_the_category( $post->ID );
+
+		return $categories ? $categories[0]->name : get_post_type( $post );
 	}
 
 	/**
@@ -2315,6 +2377,15 @@ final class Plugin {
 	}
 
 	/**
+	 * Sanitize a stored boolean meta value.
+	 *
+	 * @param mixed $value Raw value.
+	 */
+	public function sanitize_boolean_meta( $value ): bool {
+		return filter_var( $value, FILTER_VALIDATE_BOOLEAN );
+	}
+
+	/**
 	 * Get the stored category badge text override.
 	 *
 	 * @param int $post_id Post ID.
@@ -2338,6 +2409,45 @@ final class Plugin {
 		}
 
 		update_post_meta( $post_id, self::CATEGORY_BADGE_META, $text );
+	}
+
+	/**
+	 * Get whether the generated badge should omit the post date.
+	 *
+	 * @param int $post_id Post ID.
+	 */
+	private function get_hide_post_date( int $post_id ): bool {
+		return $this->sanitize_boolean_meta( get_post_meta( $post_id, self::HIDE_DATE_META, true ) );
+	}
+
+	/**
+	 * Update whether the generated badge should omit the post date.
+	 *
+	 * @param int   $post_id Post ID.
+	 * @param mixed $value   Raw boolean-like value.
+	 */
+	private function update_hide_post_date( int $post_id, $value ): void {
+		$hide_date = $this->sanitize_boolean_meta( $value );
+
+		if ( ! $hide_date ) {
+			delete_post_meta( $post_id, self::HIDE_DATE_META );
+			return;
+		}
+
+		update_post_meta( $post_id, self::HIDE_DATE_META, true );
+	}
+
+	/**
+	 * Decode HTML entities before measuring or drawing text into images.
+	 *
+	 * @param string $text Text that may contain encoded entities.
+	 */
+	private function decode_text_for_image( string $text ): string {
+		if ( function_exists( 'wp_specialchars_decode' ) ) {
+			return wp_specialchars_decode( $text, ENT_QUOTES );
+		}
+
+		return html_entity_decode( $text, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
 	}
 
 	/**
@@ -2507,6 +2617,8 @@ final class Plugin {
 			'badge_background_color'    => '#000000',
 			'badge_background_opacity'  => 61,
 			'badge_background_radius'   => 0,
+			'frame_outline_width'       => 0,
+			'frame_outline_color'       => '#000000',
 			'url_background_color'      => '#000000',
 			'url_background_opacity'    => 41,
 			'url_background_radius'     => 0,

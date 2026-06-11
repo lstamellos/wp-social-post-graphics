@@ -129,7 +129,6 @@ final class Plugin {
 		add_action( 'admin_init', array( $this, 'register_settings' ) );
 		add_action( 'admin_menu', array( $this, 'register_settings_page' ) );
 		add_action( 'add_meta_boxes', array( $this, 'register_meta_box' ) );
-		add_action( 'post_submitbox_misc_actions', array( $this, 'render_submitbox_button' ) );
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_admin_assets' ) );
 		add_action( 'admin_post_wpspg_generate', array( $this, 'handle_generate_request' ) );
 		add_action( 'wp_ajax_wpspg_save_logo', array( $this, 'handle_save_logo_request' ) );
@@ -321,6 +320,23 @@ final class Plugin {
 						<td><input type="number" id="wpspg_url_background_radius" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[url_background_radius]" min="0" max="120" value="<?php echo esc_attr( (string) $settings['url_background_radius'] ); ?>" /> px</td>
 					</tr>
 					<tr>
+						<th scope="row"><label for="wpspg_custom_site_url_text"><?php esc_html_e( 'Custom site URL text', 'wp-social-post-graphics' ); ?></label></th>
+						<td>
+							<input type="text" id="wpspg_custom_site_url_text" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[custom_site_url_text]" value="<?php echo esc_attr( $settings['custom_site_url_text'] ); ?>" class="regular-text" maxlength="120" />
+							<p class="description"><?php esc_html_e( 'Optional text to show in the generated URL badge instead of the site home URL.', 'wp-social-post-graphics' ); ?></p>
+						</td>
+					</tr>
+					<tr>
+						<th scope="row"><?php esc_html_e( 'Date display', 'wp-social-post-graphics' ); ?></th>
+						<td>
+							<label for="wpspg_hide_dates_by_default">
+								<input type="checkbox" id="wpspg_hide_dates_by_default" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[hide_dates_by_default]" value="1" <?php checked( $settings['hide_dates_by_default'] ); ?> />
+								<?php esc_html_e( 'Hide dates in generated badges for all posts', 'wp-social-post-graphics' ); ?>
+							</label>
+							<p class="description"><?php esc_html_e( 'Editors can still hide dates per post; this option omits dates globally.', 'wp-social-post-graphics' ); ?></p>
+						</td>
+					</tr>
+					<tr>
 						<th scope="row"><label for="wpspg_image_display_mode"><?php esc_html_e( 'Article image display', 'wp-social-post-graphics' ); ?></label></th>
 						<td>
 							<select id="wpspg_image_display_mode" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[image_display_mode]">
@@ -335,6 +351,11 @@ final class Plugin {
 						<td>
 							<input type="text" id="wpspg_custom_font_path" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[custom_font_path]" value="<?php echo esc_attr( $settings['custom_font_path'] ); ?>" class="large-text" />
 							<p class="description"><?php esc_html_e( 'Optional absolute path to a .ttf, .otf, or .woff file for post titles. Leave blank to use a theme font when one can be found, then the server fallback font.', 'wp-social-post-graphics' ); ?></p>
+							<p>
+								<label for="wpspg_title_font_size"><?php esc_html_e( 'Title font size', 'wp-social-post-graphics' ); ?></label>
+								<input type="number" id="wpspg_title_font_size" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[title_font_size]" min="0" max="180" value="<?php echo esc_attr( (string) $settings['title_font_size'] ); ?>" /> px
+							</p>
+							<p class="description"><?php esc_html_e( 'Set to 0 to auto-size titles for each generated format.', 'wp-social-post-graphics' ); ?></p>
 						</td>
 					</tr>
 					<tr>
@@ -342,6 +363,11 @@ final class Plugin {
 						<td>
 							<input type="text" id="wpspg_badge_font_path" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[badge_font_path]" value="<?php echo esc_attr( $settings['badge_font_path'] ); ?>" class="large-text" />
 							<p class="description"><?php esc_html_e( 'Optional absolute path to a .ttf, .otf, or .woff file used only for the category/date badge.', 'wp-social-post-graphics' ); ?></p>
+							<p>
+								<label for="wpspg_badge_font_size"><?php esc_html_e( 'Badge font size', 'wp-social-post-graphics' ); ?></label>
+								<input type="number" id="wpspg_badge_font_size" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[badge_font_size]" min="0" max="96" value="<?php echo esc_attr( (string) $settings['badge_font_size'] ); ?>" /> px
+							</p>
+							<p class="description"><?php esc_html_e( 'Set to 0 to auto-size badge text for each generated format.', 'wp-social-post-graphics' ); ?></p>
 						</td>
 					</tr>
 					<tr>
@@ -349,6 +375,11 @@ final class Plugin {
 						<td>
 							<input type="text" id="wpspg_url_font_path" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[url_font_path]" value="<?php echo esc_attr( $settings['url_font_path'] ); ?>" class="large-text" />
 							<p class="description"><?php esc_html_e( 'Optional absolute path to a .ttf, .otf, or .woff file used only for the site URL badge.', 'wp-social-post-graphics' ); ?></p>
+							<p>
+								<label for="wpspg_url_font_size"><?php esc_html_e( 'URL font size', 'wp-social-post-graphics' ); ?></label>
+								<input type="number" id="wpspg_url_font_size" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[url_font_size]" min="0" max="96" value="<?php echo esc_attr( (string) $settings['url_font_size'] ); ?>" /> px
+							</p>
+							<p class="description"><?php esc_html_e( 'Set to 0 to auto-size the URL badge text for each generated format.', 'wp-social-post-graphics' ); ?></p>
 						</td>
 					</tr>
 					<tr>
@@ -381,10 +412,49 @@ final class Plugin {
 							</select>
 						</td>
 					</tr>
+					<?php $this->render_shadow_settings_row( 'frame', __( 'Frame drop shadow', 'wp-social-post-graphics' ), $settings ); ?>
+					<?php $this->render_shadow_settings_row( 'badge', __( 'Badge drop shadow', 'wp-social-post-graphics' ), $settings ); ?>
+					<?php $this->render_shadow_settings_row( 'title', __( 'Title letter drop shadow', 'wp-social-post-graphics' ), $settings ); ?>
 				</table>
 				<?php submit_button(); ?>
 			</form>
 		</div>
+		<?php
+	}
+
+	/**
+	 * Render a compact group of drop-shadow controls.
+	 *
+	 * @param string               $prefix   Setting key prefix.
+	 * @param string               $label    Row label.
+	 * @param array<string, mixed> $settings Plugin settings.
+	 */
+	private function render_shadow_settings_row( string $prefix, string $label, array $settings ): void {
+		$enabled_key = $prefix . '_shadow_enabled';
+		$color_key   = $prefix . '_shadow_color';
+		$opacity_key = $prefix . '_shadow_opacity';
+		$offset_key  = $prefix . '_shadow_offset';
+		$blur_key    = $prefix . '_shadow_blur';
+		?>
+		<tr>
+			<th scope="row"><?php echo esc_html( $label ); ?></th>
+			<td>
+				<label for="wpspg_<?php echo esc_attr( $enabled_key ); ?>">
+					<input type="checkbox" id="wpspg_<?php echo esc_attr( $enabled_key ); ?>" name="<?php echo esc_attr( self::OPTION_NAME . '[' . $enabled_key . ']' ); ?>" value="1" <?php checked( $settings[ $enabled_key ] ); ?> />
+					<?php esc_html_e( 'Enable drop shadow', 'wp-social-post-graphics' ); ?>
+				</label>
+				<p class="wpspg-inline-controls">
+					<label for="wpspg_<?php echo esc_attr( $color_key ); ?>"><?php esc_html_e( 'Color', 'wp-social-post-graphics' ); ?></label>
+					<input type="text" id="wpspg_<?php echo esc_attr( $color_key ); ?>" name="<?php echo esc_attr( self::OPTION_NAME . '[' . $color_key . ']' ); ?>" value="<?php echo esc_attr( $settings[ $color_key ] ); ?>" class="regular-text" />
+					<label for="wpspg_<?php echo esc_attr( $opacity_key ); ?>"><?php esc_html_e( 'Opacity', 'wp-social-post-graphics' ); ?></label>
+					<input type="number" id="wpspg_<?php echo esc_attr( $opacity_key ); ?>" name="<?php echo esc_attr( self::OPTION_NAME . '[' . $opacity_key . ']' ); ?>" min="0" max="100" value="<?php echo esc_attr( (string) $settings[ $opacity_key ] ); ?>" /> %
+					<label for="wpspg_<?php echo esc_attr( $offset_key ); ?>"><?php esc_html_e( 'Offset', 'wp-social-post-graphics' ); ?></label>
+					<input type="number" id="wpspg_<?php echo esc_attr( $offset_key ); ?>" name="<?php echo esc_attr( self::OPTION_NAME . '[' . $offset_key . ']' ); ?>" min="0" max="80" value="<?php echo esc_attr( (string) $settings[ $offset_key ] ); ?>" /> px
+					<label for="wpspg_<?php echo esc_attr( $blur_key ); ?>"><?php esc_html_e( 'Blur', 'wp-social-post-graphics' ); ?></label>
+					<input type="number" id="wpspg_<?php echo esc_attr( $blur_key ); ?>" name="<?php echo esc_attr( self::OPTION_NAME . '[' . $blur_key . ']' ); ?>" min="0" max="80" value="<?php echo esc_attr( (string) $settings[ $blur_key ] ); ?>" /> px
+				</p>
+			</td>
+		</tr>
 		<?php
 	}
 
@@ -415,11 +485,16 @@ final class Plugin {
 			$input['overlay_color'] = $input['gradient_color'];
 		}
 
-		foreach ( array( 'text_color', 'accent_color', 'overlay_color', 'badge_background_color', 'url_background_color', 'frame_outline_color' ) as $color_key ) {
+		foreach ( array( 'text_color', 'accent_color', 'overlay_color', 'badge_background_color', 'url_background_color', 'frame_outline_color', 'frame_shadow_color', 'badge_shadow_color', 'title_shadow_color' ) as $color_key ) {
 			$raw_color = $input[ $color_key ] ?? '';
 			$color     = is_scalar( $raw_color ) ? sanitize_hex_color( wp_unslash( $raw_color ) ) : '';
 
 			$settings[ $color_key ] = $color ?: $defaults[ $color_key ];
+		}
+
+		$settings['hide_dates_by_default'] = ! empty( $input['hide_dates_by_default'] );
+		if ( isset( $input['custom_site_url_text'] ) && is_scalar( $input['custom_site_url_text'] ) ) {
+			$settings['custom_site_url_text'] = $this->sanitize_limited_text( wp_unslash( $input['custom_site_url_text'] ), 120 );
 		}
 
 		$settings['overlay_opacity'] = $this->sanitize_ranged_absint(
@@ -468,6 +543,41 @@ final class Plugin {
 			}
 		}
 
+		$settings['title_font_size'] = $this->sanitize_ranged_absint(
+			$input['title_font_size'] ?? $defaults['title_font_size'],
+			0,
+			180
+		);
+		$settings['badge_font_size'] = $this->sanitize_ranged_absint(
+			$input['badge_font_size'] ?? $defaults['badge_font_size'],
+			0,
+			96
+		);
+		$settings['url_font_size']   = $this->sanitize_ranged_absint(
+			$input['url_font_size'] ?? $defaults['url_font_size'],
+			0,
+			96
+		);
+
+		foreach ( array( 'frame', 'badge', 'title' ) as $shadow_prefix ) {
+			$settings[ $shadow_prefix . '_shadow_enabled' ] = ! empty( $input[ $shadow_prefix . '_shadow_enabled' ] );
+			$settings[ $shadow_prefix . '_shadow_opacity' ] = $this->sanitize_ranged_absint(
+				$input[ $shadow_prefix . '_shadow_opacity' ] ?? $defaults[ $shadow_prefix . '_shadow_opacity' ],
+				0,
+				100
+			);
+			$settings[ $shadow_prefix . '_shadow_offset' ]  = $this->sanitize_ranged_absint(
+				$input[ $shadow_prefix . '_shadow_offset' ] ?? $defaults[ $shadow_prefix . '_shadow_offset' ],
+				0,
+				80
+			);
+			$settings[ $shadow_prefix . '_shadow_blur' ]    = $this->sanitize_ranged_absint(
+				$input[ $shadow_prefix . '_shadow_blur' ] ?? $defaults[ $shadow_prefix . '_shadow_blur' ],
+				0,
+				80
+			);
+		}
+
 		$settings['frame_outline_width'] = $this->sanitize_ranged_absint(
 			$input['frame_outline_width'] ?? $defaults['frame_outline_width'],
 			0,
@@ -503,6 +613,10 @@ final class Plugin {
 	 */
 	public function register_meta_box(): void {
 		foreach ( $this->get_supported_post_types() as $post_type ) {
+			if ( function_exists( 'use_block_editor_for_post_type' ) && use_block_editor_for_post_type( $post_type ) ) {
+				continue;
+			}
+
 			add_meta_box(
 				'wpspg-generated-graphics',
 				esc_html__( 'Social Post Graphics', 'wp-social-post-graphics' ),
@@ -523,9 +637,10 @@ final class Plugin {
 		$generated_ids = $this->get_generated_attachment_ids( $post->ID );
 		?>
 		<p><?php esc_html_e( 'Generate share-ready images from this post\'s featured image, title, category, date, logo, and site address.', 'wp-social-post-graphics' ); ?></p>
+		<?php $this->render_category_badge_override_field( $post->ID ); ?>
 		<?php $this->render_generate_button( $post->ID, 'button button-primary button-large' ); ?>
 		<?php if ( $generated_ids ) : ?>
-			<p><a href="<?php echo esc_url( $this->get_media_library_url( $post->ID ) ); ?>" target="_blank" rel="noopener"><?php esc_html_e( 'Open generated graphics in Media Library', 'wp-social-post-graphics' ); ?></a></p>
+			<p><a class="button" href="<?php echo esc_url( $this->get_media_library_url( $post->ID ) ); ?>" target="_blank" rel="noopener"><?php esc_html_e( 'View social post graphics', 'wp-social-post-graphics' ); ?></a></p>
 			<ul class="wpspg-generated-list">
 				<?php foreach ( $generated_ids as $attachment_id ) : ?>
 					<li><?php echo esc_html( get_post_meta( $attachment_id, self::DIMENSION_META, true ) ); ?></li>
@@ -603,10 +718,11 @@ final class Plugin {
 		}
 
 		$post_id = $this->get_request_absint( $_GET['post'] ?? 0 );
+		$has_generated_graphics = $post_id && $this->get_generated_attachment_ids( $post_id );
 		wp_enqueue_script(
 			'wpspg-admin',
 			WPSPG_URL . 'assets/js/admin.js',
-			array( 'wp-data' ),
+			array( 'wp-components', 'wp-data', 'wp-edit-post', 'wp-element', 'wp-i18n', 'wp-plugins' ),
 			$this->get_asset_version( 'assets/js/admin.js' ),
 			true
 		);
@@ -622,8 +738,12 @@ final class Plugin {
 				'hideDateLabel'    => esc_html__( 'Hide post date', 'wp-social-post-graphics' ),
 				'buttonText'       => esc_html__( 'Generate social graphics', 'wp-social-post-graphics' ),
 				'generateUrl'      => $post_id ? $this->get_generate_url( $post_id ) : '',
+				'hasGenerated'     => (bool) $has_generated_graphics,
 				'maxBadgeLength'  => 120,
+				'panelTitle'       => esc_html__( 'Social Post Graphics', 'wp-social-post-graphics' ),
 				'postId'           => $post_id,
+				'viewButtonText'   => esc_html__( 'View social post graphics', 'wp-social-post-graphics' ),
+				'viewUrl'          => $post_id ? $this->get_media_library_url( $post_id ) : '',
 			)
 		);
 	}
@@ -971,6 +1091,11 @@ final class Plugin {
 			$frame_bottom = $height - $border_padding;
 		}
 
+		if ( ! empty( $settings['frame_shadow_enabled'] ) ) {
+			$shadow_color = $this->allocate_hex_color_alpha( $image, $settings['frame_shadow_color'], $this->opacity_to_gd_alpha( absint( $settings['frame_shadow_opacity'] ) ) );
+			$this->draw_shadowed_rounded_border( $image, $frame_left, $frame_top, $frame_right, $frame_bottom, $border_radius, max( $border_thickness, 1 ) + ( $outline_width * 2 ), $shadow_color, $settings['border_line_type'], absint( $settings['frame_shadow_offset'] ), absint( $settings['frame_shadow_blur'] ) );
+		}
+
 		if ( 0 < $outline_width ) {
 			$this->draw_rounded_border( $image, $frame_left, $frame_top, $frame_right, $frame_bottom, $border_radius, $border_thickness + ( $outline_width * 2 ), $outline_color, $settings['border_line_type'] );
 		}
@@ -982,7 +1107,7 @@ final class Plugin {
 		$content_right       = $frame_right - $inner_padding;
 		$content_width       = max( 1, $content_right - $content_left );
 		$meta_top            = $frame_top + $inner_padding;
-		$meta_size           = max( 14, (int) round( $width * 0.018 ) );
+		$meta_size           = absint( $settings['badge_font_size'] ) ?: max( 14, (int) round( $width * 0.018 ) );
 		$meta_text           = $this->fit_text_to_width( $this->get_post_meta_label( $post ), $badge_font_path, $meta_size, $content_width - 28 );
 		$meta_box            = $this->measure_text_box( $meta_text, $badge_font_path, $meta_size );
 		$meta_width          = min( $content_width, $meta_box['width'] + 28 );
@@ -996,13 +1121,19 @@ final class Plugin {
 		$title_top          = $meta_top + $meta_height + max( 18, (int) round( $height * 0.02 ) );
 		$title_area_height  = max( 1, $title_bottom - $title_top );
 
+		if ( ! empty( $settings['badge_shadow_enabled'] ) ) {
+			$badge_shadow_color = $this->allocate_hex_color_alpha( $image, $settings['badge_shadow_color'], $this->opacity_to_gd_alpha( absint( $settings['badge_shadow_opacity'] ) ) );
+			$this->draw_shadowed_rounded_rectangle( $image, $content_left, $meta_top, $content_left + $meta_width, $meta_top + $meta_height, absint( $settings['badge_background_radius'] ), $badge_shadow_color, absint( $settings['badge_shadow_offset'] ), absint( $settings['badge_shadow_blur'] ) );
+		}
+
 		$this->draw_rounded_filled_rectangle( $image, $content_left, $meta_top, $content_left + $meta_width, $meta_top + $meta_height, absint( $settings['badge_background_radius'] ), $meta_bg );
 		$this->draw_text( $image, $meta_text, $content_left + 14, $meta_top + $meta_height - 11, $meta_size, $text_color, $badge_font_path );
 
 		$title          = $this->decode_text_for_image( trim( get_the_title( $post ) ) );
 		$title          = '' === $title ? esc_html__( 'Untitled', 'wp-social-post-graphics' ) : $title;
-		$title_size     = max( 24, (int) round( $width * 0.056 ) );
+		$title_size     = absint( $settings['title_font_size'] ) ?: max( 24, (int) round( $width * 0.056 ) );
 		$min_title_size = max( 18, (int) round( min( $width, $height ) * 0.035 ) );
+		$min_title_size = min( $min_title_size, $title_size );
 		$lines          = array();
 		$line_height    = 0;
 
@@ -1028,8 +1159,13 @@ final class Plugin {
 		}
 
 		$title_y = max( $title_top, $title_bottom - ( count( $lines ) * $line_height ) );
+		$title_shadow_color = ! empty( $settings['title_shadow_enabled'] ) ? $this->allocate_hex_color_alpha( $image, $settings['title_shadow_color'], $this->opacity_to_gd_alpha( absint( $settings['title_shadow_opacity'] ) ) ) : 0;
 		foreach ( $lines as $index => $line ) {
-			$this->draw_text( $image, $line, $content_left, $title_y + ( $index * $line_height ) + $this->get_text_height( $font_path, $title_size ), $title_size, $text_color, $font_path );
+			$baseline = $title_y + ( $index * $line_height ) + $this->get_text_height( $font_path, $title_size );
+			if ( ! empty( $settings['title_shadow_enabled'] ) ) {
+				$this->draw_text_shadow( $image, $line, $content_left, $baseline, $title_size, $title_shadow_color, $font_path, absint( $settings['title_shadow_offset'] ), absint( $settings['title_shadow_blur'] ) );
+			}
+			$this->draw_text( $image, $line, $content_left, $baseline, $title_size, $text_color, $font_path );
 		}
 
 		return $image;
@@ -1287,6 +1423,27 @@ final class Plugin {
 	}
 
 	/**
+	 * Draw a soft shadow behind a rounded rectangle.
+	 *
+	 * @param resource $image  Image resource.
+	 * @param int      $x1     Left coordinate.
+	 * @param int      $y1     Top coordinate.
+	 * @param int      $x2     Right coordinate.
+	 * @param int      $y2     Bottom coordinate.
+	 * @param int      $radius Corner radius.
+	 * @param int      $color  Shadow color with alpha.
+	 * @param int      $offset Shadow offset.
+	 * @param int      $blur   Shadow spread/blur radius.
+	 */
+	private function draw_shadowed_rounded_rectangle( $image, int $x1, int $y1, int $x2, int $y2, int $radius, int $color, int $offset, int $blur ): void {
+		$steps = max( 1, min( 12, (int) ceil( $blur / 4 ) ) );
+		for ( $step = $steps; $step >= 1; $step-- ) {
+			$spread = (int) round( $blur * ( $step / $steps ) );
+			$this->draw_rounded_filled_rectangle( $image, $x1 + $offset - $spread, $y1 + $offset - $spread, $x2 + $offset + $spread, $y2 + $offset + $spread, $radius + $spread, $color );
+		}
+	}
+
+	/**
 	 * Draw a rounded border with antialiasing and line style support.
 	 *
 	 * @param resource $image     Image resource.
@@ -1339,6 +1496,29 @@ final class Plugin {
 
 		imagecopyresampled( $image, $border_layer, 0, 0, 0, 0, $canvas_width, $canvas_height, $canvas_width * $scale, $canvas_height * $scale );
 		imagedestroy( $border_layer );
+	}
+
+	/**
+	 * Draw a soft shadow behind a rounded border.
+	 *
+	 * @param resource $image      Image resource.
+	 * @param int      $x1         Left coordinate.
+	 * @param int      $y1         Top coordinate.
+	 * @param int      $x2         Right coordinate.
+	 * @param int      $y2         Bottom coordinate.
+	 * @param int      $radius     Corner radius.
+	 * @param int      $thickness  Border thickness.
+	 * @param int      $color      Shadow color with alpha.
+	 * @param string   $line_type  Border line type.
+	 * @param int      $offset     Shadow offset.
+	 * @param int      $blur       Shadow spread/blur radius.
+	 */
+	private function draw_shadowed_rounded_border( $image, int $x1, int $y1, int $x2, int $y2, int $radius, int $thickness, int $color, string $line_type, int $offset, int $blur ): void {
+		$steps = max( 1, min( 12, (int) ceil( $blur / 4 ) ) );
+		for ( $step = $steps; $step >= 1; $step-- ) {
+			$spread = (int) round( $blur * ( $step / $steps ) );
+			$this->draw_rounded_border( $image, $x1 + $offset - $spread, $y1 + $offset - $spread, $x2 + $offset + $spread, $y2 + $offset + $spread, $radius + $spread, $thickness + $spread, $color, $line_type );
+		}
 	}
 
 	/**
@@ -1484,7 +1664,7 @@ final class Plugin {
 	 */
 	private function draw_logo_and_site_url( $image, $logo, string $font_path, array $settings, int $width, int $height, int $frame_left, int $frame_right, int $frame_bottom, int $inner_padding ): int {
 		$text_color       = $this->allocate_hex_color( $image, $settings['text_color'] );
-		$font_size        = max( 14, (int) round( $width * 0.018 ) );
+		$font_size        = absint( $settings['url_font_size'] ) ?: max( 14, (int) round( $width * 0.018 ) );
 		$content_left     = $frame_left + $inner_padding;
 		$content_right    = $frame_right - $inner_padding;
 		$content_width    = max( 1, $content_right - $content_left );
@@ -1493,9 +1673,12 @@ final class Plugin {
 		$footer_height    = max( $logo_max_height, $text_height ) + max( 18, (int) round( $height * 0.012 ) );
 		$footer_center_y  = $frame_bottom - $inner_padding - (int) round( $footer_height / 2 );
 		$baseline_y       = $footer_center_y + (int) round( $text_height / 2 );
-		$url              = preg_replace( '#^https?://#i', '', home_url( '/' ) );
-		$url              = rtrim( (string) $url, '/' );
-		$url              = '' === $url ? wp_parse_url( home_url( '/' ), PHP_URL_HOST ) : $url;
+		$url              = trim( (string) ( $settings['custom_site_url_text'] ?? '' ) );
+		if ( '' === $url ) {
+			$url = preg_replace( '#^https?://#i', '', home_url( '/' ) );
+			$url = rtrim( (string) $url, '/' );
+			$url = '' === $url ? wp_parse_url( home_url( '/' ), PHP_URL_HOST ) : $url;
+		}
 		$url              = $this->fit_text_to_width( (string) $url, $font_path, $font_size, $content_width );
 		$url_width        = $this->measure_text_box( $url, $font_path, $font_size )['width'];
 		$url_x            = max( $content_left, $content_right - $url_width );
@@ -1993,6 +2176,28 @@ final class Plugin {
 	}
 
 	/**
+	 * Draw a soft drop shadow behind text.
+	 *
+	 * @param resource $image     Image resource.
+	 * @param string   $text      Text to draw.
+	 * @param int      $x         X coordinate.
+	 * @param int      $baseline  Text baseline Y coordinate.
+	 * @param int      $font_size Font size.
+	 * @param int      $color     Shadow color with alpha.
+	 * @param string   $font_path Font file path.
+	 * @param int      $offset    Shadow offset.
+	 * @param int      $blur      Shadow blur radius.
+	 */
+	private function draw_text_shadow( $image, string $text, int $x, int $baseline, int $font_size, int $color, string $font_path, int $offset, int $blur ): void {
+		$steps = max( 1, min( 8, (int) ceil( $blur / 4 ) ) );
+		for ( $step = $steps; $step >= 1; $step-- ) {
+			$spread = (int) round( $blur * ( $step / $steps ) );
+			$this->draw_text( $image, $text, $x + $offset + $spread, $baseline + $offset, $font_size, $color, $font_path );
+			$this->draw_text( $image, $text, $x + $offset, $baseline + $offset + $spread, $font_size, $color, $font_path );
+		}
+	}
+
+	/**
 	 * Measure a text box.
 	 *
 	 * @param string $text      Text.
@@ -2367,13 +2572,23 @@ final class Plugin {
 	 * @param mixed $value Raw text.
 	 */
 	public function sanitize_category_badge_text( $value ): string {
+		return $this->sanitize_limited_text( $value, 120 );
+	}
+
+	/**
+	 * Sanitize and length-limit a scalar text setting.
+	 *
+	 * @param mixed $value      Raw text.
+	 * @param int   $max_length Maximum saved length.
+	 */
+	private function sanitize_limited_text( $value, int $max_length ): string {
 		if ( ! is_scalar( $value ) ) {
 			return '';
 		}
 
 		$text = sanitize_text_field( (string) $value );
 
-		return function_exists( 'mb_substr' ) ? mb_substr( $text, 0, 120 ) : substr( $text, 0, 120 );
+		return function_exists( 'mb_substr' ) ? mb_substr( $text, 0, $max_length ) : substr( $text, 0, $max_length );
 	}
 
 	/**
@@ -2417,7 +2632,9 @@ final class Plugin {
 	 * @param int $post_id Post ID.
 	 */
 	private function get_hide_post_date( int $post_id ): bool {
-		return $this->sanitize_boolean_meta( get_post_meta( $post_id, self::HIDE_DATE_META, true ) );
+		$settings = $this->get_settings();
+
+		return ! empty( $settings['hide_dates_by_default'] ) || $this->sanitize_boolean_meta( get_post_meta( $post_id, self::HIDE_DATE_META, true ) );
 	}
 
 	/**
@@ -2608,6 +2825,7 @@ final class Plugin {
 	private function get_default_settings(): array {
 		return array(
 			'dimensions'                => array_keys( self::DIMENSIONS ),
+			'hide_dates_by_default'     => false,
 			'text_color'                => '#ffffff',
 			'accent_color'              => '#ffffff',
 			'overlay_color'             => '#000000',
@@ -2622,11 +2840,30 @@ final class Plugin {
 			'url_background_color'      => '#000000',
 			'url_background_opacity'    => 41,
 			'url_background_radius'     => 0,
+			'custom_site_url_text'      => '',
 			'image_display_mode'        => 'fit_width_cropped',
 			'logo_attachment_id'        => 0,
 			'custom_font_path'          => '',
 			'badge_font_path'           => '',
 			'url_font_path'             => '',
+			'title_font_size'           => 0,
+			'badge_font_size'           => 0,
+			'url_font_size'             => 0,
+			'frame_shadow_enabled'      => false,
+			'frame_shadow_color'        => '#000000',
+			'frame_shadow_opacity'      => 35,
+			'frame_shadow_offset'       => 10,
+			'frame_shadow_blur'         => 12,
+			'badge_shadow_enabled'      => false,
+			'badge_shadow_color'        => '#000000',
+			'badge_shadow_opacity'      => 35,
+			'badge_shadow_offset'       => 6,
+			'badge_shadow_blur'         => 8,
+			'title_shadow_enabled'      => false,
+			'title_shadow_color'        => '#000000',
+			'title_shadow_opacity'      => 50,
+			'title_shadow_offset'       => 4,
+			'title_shadow_blur'         => 6,
 			'border_thickness'          => 2,
 			'border_padding'            => 20,
 			'border_radius'             => 15,

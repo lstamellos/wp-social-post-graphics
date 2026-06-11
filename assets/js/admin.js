@@ -103,73 +103,127 @@
 		});
 	}
 
-	function createGenerateButton() {
+	function createButtonElement(text, url, className) {
 		var button = document.createElement('a');
-		button.className = 'components-button is-secondary wpspg-editor-generate-button';
-		button.href = config.generateUrl;
-		button.setAttribute('data-wpspg-base-url', config.generateUrl);
+		button.className = className;
+		button.href = url;
 		button.target = '_blank';
 		button.rel = 'noopener';
-		button.textContent = config.buttonText || 'Generate social graphics';
+		button.textContent = text;
 
 		return button;
 	}
 
-	function createBadgeControls() {
-		var wrapper = document.createElement('span');
-		var label = document.createElement('label');
-		var input = document.createElement('input');
-		var labelText = document.createElement('span');
-		var hideDateLabel = document.createElement('label');
-		var hideDateInput = document.createElement('input');
+	function registerBlockEditorSidebarPanel() {
+		var el;
+		var useState;
+		var PluginDocumentSettingPanel;
+		var TextControl;
+		var CheckboxControl;
+		var Button;
+		var registered = false;
 
-		wrapper.className = 'wpspg-editor-badge-controls';
-		label.className = 'wpspg-editor-badge-field';
-		labelText.className = 'screen-reader-text';
-		labelText.textContent = config.badgeTextLabel || 'Badge text';
-		input.type = 'text';
-		input.className = badgeInputClass;
-		input.maxLength = parseInt(config.maxBadgeLength || 120, 10);
-		input.placeholder = config.badgeTextLabel || 'Badge text';
-		input.value = limitBadgeText(config.badgeText || '');
-		input.addEventListener('input', function () {
-			input.value = limitBadgeText(input.value);
-			updateGenerateButtonUrls(input.value);
-			syncBadgeMeta(input.value);
-		});
-
-		hideDateLabel.className = 'wpspg-editor-hide-date-field';
-		hideDateInput.type = 'checkbox';
-		hideDateInput.className = hideDateInputClass;
-		hideDateInput.checked = !!config.hideDate;
-		hideDateInput.addEventListener('change', function () {
-			updateGenerateButtonUrls(input.value);
-			syncHideDateMeta(hideDateInput.checked);
-		});
-
-		label.appendChild(labelText);
-		label.appendChild(input);
-		hideDateLabel.appendChild(hideDateInput);
-		hideDateLabel.appendChild(document.createTextNode(config.hideDateLabel || 'Hide post date'));
-		wrapper.appendChild(label);
-		wrapper.appendChild(hideDateLabel);
-		updateGenerateButtonUrls(input.value);
-
-		return wrapper;
-	}
-
-	function injectBlockEditorControls() {
-		if (!config.generateUrl || document.querySelector('.wpspg-editor-generate-button')) {
-			return true;
-		}
-
-		var toolbar = document.querySelector('.edit-post-header__settings, .editor-header__settings');
-		if (!toolbar) {
+		if (!config.generateUrl || !window.wp || !window.wp.plugins || !window.wp.plugins.registerPlugin || !window.wp.element || !window.wp.editPost || !window.wp.editPost.PluginDocumentSettingPanel || !window.wp.components) {
 			return false;
 		}
 
-		toolbar.insertBefore(createGenerateButton(), toolbar.firstChild);
-		toolbar.insertBefore(createBadgeControls(), toolbar.firstChild);
+		if (document.querySelector('.wpspg-editor-sidebar-panel')) {
+			return true;
+		}
+
+		el = window.wp.element.createElement;
+		useState = window.wp.element.useState;
+		PluginDocumentSettingPanel = window.wp.editPost.PluginDocumentSettingPanel;
+		TextControl = window.wp.components.TextControl;
+		CheckboxControl = window.wp.components.CheckboxControl;
+		Button = window.wp.components.Button;
+
+		function SocialPostGraphicsPanel() {
+			var badgeState = useState(limitBadgeText(config.badgeText || ''));
+			var badgeText = badgeState[0];
+			var setBadgeText = badgeState[1];
+			var hideDateState = useState(!!config.hideDate);
+			var hideDate = hideDateState[0];
+			var setHideDate = hideDateState[1];
+			var generateUrl = urlWithBadgeOptions(config.generateUrl, badgeText, hideDate);
+
+			function onBadgeChange(value) {
+				value = limitBadgeText(value);
+				setBadgeText(value);
+				syncBadgeMeta(value);
+			}
+
+			function onHideDateChange(value) {
+				setHideDate(!!value);
+				syncHideDateMeta(!!value);
+			}
+
+			return el(
+				PluginDocumentSettingPanel,
+				{
+					className: 'wpspg-editor-sidebar-panel',
+					name: 'wpspg-social-post-graphics',
+					title: config.panelTitle || 'Social Post Graphics'
+				},
+				el(TextControl, {
+					label: config.badgeTextLabel || 'Badge text',
+					maxLength: parseInt(config.maxBadgeLength || 120, 10),
+					onChange: onBadgeChange,
+					value: badgeText
+				}),
+				el(CheckboxControl, {
+					checked: hideDate,
+					label: config.hideDateLabel || 'Hide post date',
+					onChange: onHideDateChange
+				}),
+				el('div', { className: 'wpspg-editor-sidebar-actions' },
+					el(Button, {
+						className: 'wpspg-editor-generate-button',
+						href: generateUrl,
+						isSecondary: true,
+						target: '_blank'
+					}, config.buttonText || 'Generate social graphics'),
+					config.hasGenerated && config.viewUrl ? el(Button, {
+						className: 'wpspg-editor-view-button',
+						href: config.viewUrl,
+						isSecondary: true,
+						target: '_blank'
+					}, config.viewButtonText || 'View social post graphics') : null
+				)
+			);
+		}
+
+		try {
+			window.wp.plugins.registerPlugin('wpspg-social-post-graphics', {
+				render: SocialPostGraphicsPanel
+			});
+			registered = true;
+		} catch (error) {
+			registered = true;
+		}
+
+		return registered;
+	}
+
+	function injectClassicEditorControls() {
+		var container;
+
+		if (!config.generateUrl || document.querySelector('.wpspg-editor-classic-actions') || document.querySelector('#wpspg-generated-graphics')) {
+			return true;
+		}
+
+		container = document.querySelector('#side-sortables, #submitdiv .inside');
+		if (!container) {
+			return false;
+		}
+
+		var wrapper = document.createElement('div');
+		wrapper.className = 'wpspg-editor-classic-actions postbox';
+		wrapper.appendChild(createButtonElement(config.buttonText || 'Generate social graphics', config.generateUrl, 'button button-primary wpspg-editor-generate-button'));
+		if (config.hasGenerated && config.viewUrl) {
+			wrapper.appendChild(createButtonElement(config.viewButtonText || 'View social post graphics', config.viewUrl, 'button wpspg-editor-view-button'));
+		}
+		container.insertBefore(wrapper, container.firstChild);
 		return true;
 	}
 
@@ -180,7 +234,7 @@
 			return;
 		}
 
-		if (injectBlockEditorControls()) {
+		if (registerBlockEditorSidebarPanel() || injectClassicEditorControls()) {
 			return;
 		}
 
@@ -188,7 +242,7 @@
 		var interval = window.setInterval(function () {
 			attempts += 1;
 
-			if (injectBlockEditorControls() || attempts > 40) {
+			if (registerBlockEditorSidebarPanel() || injectClassicEditorControls() || attempts > 40) {
 				window.clearInterval(interval);
 			}
 		}, 250);

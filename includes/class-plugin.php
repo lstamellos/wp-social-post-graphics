@@ -285,12 +285,20 @@ final class Plugin {
 						<td><input type="number" id="wpspg_badge_background_opacity" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[badge_background_opacity]" min="0" max="100" value="<?php echo esc_attr( (string) $settings['badge_background_opacity'] ); ?>" /> %</td>
 					</tr>
 					<tr>
+						<th scope="row"><label for="wpspg_badge_background_radius"><?php esc_html_e( 'Badge background radius', 'wp-social-post-graphics' ); ?></label></th>
+						<td><input type="number" id="wpspg_badge_background_radius" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[badge_background_radius]" min="0" max="120" value="<?php echo esc_attr( (string) $settings['badge_background_radius'] ); ?>" /> px</td>
+					</tr>
+					<tr>
 						<th scope="row"><label for="wpspg_url_background_color"><?php esc_html_e( 'URL background color', 'wp-social-post-graphics' ); ?></label></th>
 						<td><input type="text" id="wpspg_url_background_color" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[url_background_color]" value="<?php echo esc_attr( $settings['url_background_color'] ); ?>" class="regular-text" /></td>
 					</tr>
 					<tr>
 						<th scope="row"><label for="wpspg_url_background_opacity"><?php esc_html_e( 'URL background opacity', 'wp-social-post-graphics' ); ?></label></th>
 						<td><input type="number" id="wpspg_url_background_opacity" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[url_background_opacity]" min="0" max="100" value="<?php echo esc_attr( (string) $settings['url_background_opacity'] ); ?>" /> %</td>
+					</tr>
+					<tr>
+						<th scope="row"><label for="wpspg_url_background_radius"><?php esc_html_e( 'URL background radius', 'wp-social-post-graphics' ); ?></label></th>
+						<td><input type="number" id="wpspg_url_background_radius" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[url_background_radius]" min="0" max="120" value="<?php echo esc_attr( (string) $settings['url_background_radius'] ); ?>" /> px</td>
 					</tr>
 					<tr>
 						<th scope="row"><label for="wpspg_image_display_mode"><?php esc_html_e( 'Article image display', 'wp-social-post-graphics' ); ?></label></th>
@@ -303,10 +311,24 @@ final class Plugin {
 						</td>
 					</tr>
 					<tr>
-						<th scope="row"><label for="wpspg_custom_font_path"><?php esc_html_e( 'Custom font file path', 'wp-social-post-graphics' ); ?></label></th>
+						<th scope="row"><label for="wpspg_custom_font_path"><?php esc_html_e( 'Custom title font file path', 'wp-social-post-graphics' ); ?></label></th>
 						<td>
 							<input type="text" id="wpspg_custom_font_path" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[custom_font_path]" value="<?php echo esc_attr( $settings['custom_font_path'] ); ?>" class="large-text" />
-							<p class="description"><?php esc_html_e( 'Optional absolute path to a .ttf, .otf, or .woff file. Leave blank to use a theme font when one can be found, then the server fallback font.', 'wp-social-post-graphics' ); ?></p>
+							<p class="description"><?php esc_html_e( 'Optional absolute path to a .ttf, .otf, or .woff file for post titles. Leave blank to use a theme font when one can be found, then the server fallback font.', 'wp-social-post-graphics' ); ?></p>
+						</td>
+					</tr>
+					<tr>
+						<th scope="row"><label for="wpspg_badge_font_path"><?php esc_html_e( 'Category/date badge font file path', 'wp-social-post-graphics' ); ?></label></th>
+						<td>
+							<input type="text" id="wpspg_badge_font_path" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[badge_font_path]" value="<?php echo esc_attr( $settings['badge_font_path'] ); ?>" class="large-text" />
+							<p class="description"><?php esc_html_e( 'Optional absolute path to a .ttf, .otf, or .woff file used only for the category/date badge.', 'wp-social-post-graphics' ); ?></p>
+						</td>
+					</tr>
+					<tr>
+						<th scope="row"><label for="wpspg_url_font_path"><?php esc_html_e( 'URL badge font file path', 'wp-social-post-graphics' ); ?></label></th>
+						<td>
+							<input type="text" id="wpspg_url_font_path" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[url_font_path]" value="<?php echo esc_attr( $settings['url_font_path'] ); ?>" class="large-text" />
+							<p class="description"><?php esc_html_e( 'Optional absolute path to a .ttf, .otf, or .woff file used only for the site URL badge.', 'wp-social-post-graphics' ); ?></p>
 						</td>
 					</tr>
 					<tr>
@@ -387,6 +409,16 @@ final class Plugin {
 			0,
 			100
 		);
+		$settings['badge_background_radius'] = $this->sanitize_ranged_absint(
+			$input['badge_background_radius'] ?? $defaults['badge_background_radius'],
+			0,
+			120
+		);
+		$settings['url_background_radius'] = $this->sanitize_ranged_absint(
+			$input['url_background_radius'] ?? $defaults['url_background_radius'],
+			0,
+			120
+		);
 
 		$settings['gradient_direction'] = $this->sanitize_choice(
 			$input['gradient_direction'] ?? $defaults['gradient_direction'],
@@ -402,8 +434,10 @@ final class Plugin {
 
 		$settings['logo_attachment_id'] = $this->sanitize_logo_attachment_id( $input['logo_attachment_id'] ?? $defaults['logo_attachment_id'] );
 
-		if ( isset( $input['custom_font_path'] ) && is_scalar( $input['custom_font_path'] ) ) {
-			$settings['custom_font_path'] = $this->sanitize_custom_font_path( wp_unslash( $input['custom_font_path'] ) );
+		foreach ( array( 'custom_font_path', 'badge_font_path', 'url_font_path' ) as $font_key ) {
+			if ( isset( $input[ $font_key ] ) && is_scalar( $input[ $font_key ] ) ) {
+				$settings[ $font_key ] = $this->sanitize_custom_font_path( wp_unslash( $input[ $font_key ] ) );
+			}
 		}
 
 		$settings['border_thickness'] = $this->sanitize_ranged_absint(
@@ -876,6 +910,8 @@ final class Plugin {
 		$text_color       = $this->allocate_hex_color( $image, $settings['text_color'] );
 		$meta_bg          = $this->allocate_hex_color_alpha( $image, $settings['badge_background_color'], $this->opacity_to_gd_alpha( absint( $settings['badge_background_opacity'] ) ) );
 		$font_path        = $this->get_font_path();
+		$badge_font_path  = $this->get_font_path( 'badge_font_path' );
+		$url_font_path    = $this->get_font_path( 'url_font_path' );
 
 		$frame_left   = $safe_area['left'] + $border_padding;
 		$frame_top    = $safe_area['top'] + $border_padding;
@@ -899,12 +935,12 @@ final class Plugin {
 		$content_right       = $frame_right - $inner_padding;
 		$content_width       = max( 1, $content_right - $content_left );
 		$meta_top            = $frame_top + $inner_padding;
-		$meta_text           = $this->fit_text_to_width( $this->get_post_meta_label( $post ), $font_path, max( 14, (int) round( $width * 0.018 ) ), $content_width - 28 );
 		$meta_size           = max( 14, (int) round( $width * 0.018 ) );
-		$meta_box            = $this->measure_text_box( $meta_text, $font_path, $meta_size );
+		$meta_text           = $this->fit_text_to_width( $this->get_post_meta_label( $post ), $badge_font_path, $meta_size, $content_width - 28 );
+		$meta_box            = $this->measure_text_box( $meta_text, $badge_font_path, $meta_size );
 		$meta_width          = min( $content_width, $meta_box['width'] + 28 );
 		$meta_height         = $meta_box['height'] + 16;
-		$footer_height       = $this->draw_logo_and_site_url( $image, $logo, $font_path, $settings, $width, $height, $frame_left, $frame_right, $frame_bottom, $inner_padding );
+		$footer_height       = $this->draw_logo_and_site_url( $image, $logo, $url_font_path, $settings, $width, $height, $frame_left, $frame_right, $frame_bottom, $inner_padding );
 		$title_bottom_margin = max( 18, (int) round( $height * 0.02 ) );
 		$title_bottom        = max(
 			$meta_top + $meta_height + $title_bottom_margin,
@@ -913,8 +949,8 @@ final class Plugin {
 		$title_top          = $meta_top + $meta_height + max( 18, (int) round( $height * 0.02 ) );
 		$title_area_height  = max( 1, $title_bottom - $title_top );
 
-		imagefilledrectangle( $image, $content_left, $meta_top, $content_left + $meta_width, $meta_top + $meta_height, $meta_bg );
-		$this->draw_text( $image, $meta_text, $content_left + 14, $meta_top + $meta_height - 11, $meta_size, $text_color, $font_path );
+		$this->draw_rounded_filled_rectangle( $image, $content_left, $meta_top, $content_left + $meta_width, $meta_top + $meta_height, absint( $settings['badge_background_radius'] ), $meta_bg );
+		$this->draw_text( $image, $meta_text, $content_left + 14, $meta_top + $meta_height - 11, $meta_size, $text_color, $badge_font_path );
 
 		$title          = trim( get_the_title( $post ) );
 		$title          = '' === $title ? esc_html__( 'Untitled', 'wp-social-post-graphics' ) : $title;
@@ -1066,8 +1102,8 @@ final class Plugin {
 	 * @param int      $height Target height.
 	 */
 	private function copy_distorted_blurred_background( $target, $source, int $width, int $height ): void {
-		$blur_width  = max( 1, (int) round( $width / 8 ) );
-		$blur_height = max( 1, (int) round( $height / 8 ) );
+		$blur_width  = max( 1, (int) round( $width / 2 ) );
+		$blur_height = max( 1, (int) round( $height / 2 ) );
 		$blur_image  = imagecreatetruecolor( $blur_width, $blur_height );
 
 		if ( ! $blur_image ) {
@@ -1076,9 +1112,10 @@ final class Plugin {
 		}
 
 		imagecopyresampled( $blur_image, $source, 0, 0, 0, 0, $blur_width, $blur_height, imagesx( $source ), imagesy( $source ) );
-		for ( $i = 0; $i < 8; $i++ ) {
+		for ( $i = 0; $i < 18; $i++ ) {
 			imagefilter( $blur_image, IMG_FILTER_GAUSSIAN_BLUR );
 		}
+		imagefilter( $blur_image, IMG_FILTER_SMOOTH, 4 );
 		imagecopyresampled( $target, $blur_image, 0, 0, 0, 0, $width, $height, $blur_width, $blur_height );
 		imagedestroy( $blur_image );
 	}
@@ -1144,6 +1181,65 @@ final class Plugin {
 	}
 
 	/**
+	 * Draw a filled rectangle with optional antialiased rounded corners.
+	 *
+	 * @param resource $image  Image resource.
+	 * @param int      $x1     Left coordinate.
+	 * @param int      $y1     Top coordinate.
+	 * @param int      $x2     Right coordinate.
+	 * @param int      $y2     Bottom coordinate.
+	 * @param int      $radius Corner radius.
+	 * @param int      $color  Fill color.
+	 */
+	private function draw_rounded_filled_rectangle( $image, int $x1, int $y1, int $x2, int $y2, int $radius, int $color ): void {
+		if ( $x2 <= $x1 || $y2 <= $y1 ) {
+			return;
+		}
+
+		$radius = min( max( 0, $radius ), (int) floor( ( $x2 - $x1 ) / 2 ), (int) floor( ( $y2 - $y1 ) / 2 ) );
+		if ( 0 === $radius ) {
+			imagefilledrectangle( $image, $x1, $y1, $x2, $y2, $color );
+			return;
+		}
+
+		$scale        = 4;
+		$layer_width  = ( $x2 - $x1 + 1 ) * $scale;
+		$layer_height = ( $y2 - $y1 + 1 ) * $scale;
+		$layer        = imagecreatetruecolor( $layer_width, $layer_height );
+
+		if ( ! $layer ) {
+			imagefilledrectangle( $image, $x1, $y1, $x2, $y2, $color );
+			return;
+		}
+
+		imagealphablending( $layer, false );
+		imagesavealpha( $layer, true );
+		$transparent = imagecolorallocatealpha( $layer, 0, 0, 0, 127 );
+		imagefilledrectangle( $layer, 0, 0, $layer_width - 1, $layer_height - 1, $transparent );
+		imagealphablending( $layer, true );
+		if ( function_exists( 'imageantialias' ) ) {
+			imageantialias( $layer, true );
+		}
+
+		$rgb         = imagecolorsforindex( $image, $color );
+		$fill        = imagecolorallocatealpha( $layer, $rgb['red'], $rgb['green'], $rgb['blue'], $rgb['alpha'] ?? 0 );
+		$scaled_r    = $radius * $scale;
+		$scaled_w    = $layer_width - 1;
+		$scaled_h    = $layer_height - 1;
+		$diameter    = $scaled_r * 2;
+
+		imagefilledrectangle( $layer, $scaled_r, 0, $scaled_w - $scaled_r, $scaled_h, $fill );
+		imagefilledrectangle( $layer, 0, $scaled_r, $scaled_w, $scaled_h - $scaled_r, $fill );
+		imagefilledellipse( $layer, $scaled_r, $scaled_r, $diameter, $diameter, $fill );
+		imagefilledellipse( $layer, $scaled_w - $scaled_r, $scaled_r, $diameter, $diameter, $fill );
+		imagefilledellipse( $layer, $scaled_w - $scaled_r, $scaled_h - $scaled_r, $diameter, $diameter, $fill );
+		imagefilledellipse( $layer, $scaled_r, $scaled_h - $scaled_r, $diameter, $diameter, $fill );
+
+		imagecopyresampled( $image, $layer, $x1, $y1, 0, 0, $x2 - $x1 + 1, $y2 - $y1 + 1, $layer_width, $layer_height );
+		imagedestroy( $layer );
+	}
+
+	/**
 	 * Draw a rounded border with antialiasing and line style support.
 	 *
 	 * @param resource $image     Image resource.
@@ -1161,9 +1257,9 @@ final class Plugin {
 			return;
 		}
 
-		$scale         = 2;
 		$canvas_width  = imagesx( $image );
 		$canvas_height = imagesy( $image );
+		$scale         = ( $canvas_width * $canvas_height > 1500000 ) ? 3 : 4;
 		$border_layer  = imagecreatetruecolor( $canvas_width * $scale, $canvas_height * $scale );
 
 		if ( ! $border_layer ) {
@@ -1175,6 +1271,9 @@ final class Plugin {
 		$transparent = imagecolorallocatealpha( $border_layer, 0, 0, 0, 127 );
 		imagefilledrectangle( $border_layer, 0, 0, ( $canvas_width * $scale ) - 1, ( $canvas_height * $scale ) - 1, $transparent );
 		imagealphablending( $border_layer, true );
+		if ( function_exists( 'imageantialias' ) ) {
+			imageantialias( $border_layer, true );
+		}
 
 		$rgb          = imagecolorsforindex( $image, $color );
 		$layer_color  = imagecolorallocatealpha( $border_layer, $rgb['red'], $rgb['green'], $rgb['blue'], $rgb['alpha'] ?? 0 );
@@ -1236,7 +1335,7 @@ final class Plugin {
 	 */
 	private function get_arc_points( int $center_x, int $center_y, int $radius, int $start_degrees, int $end_degrees ): array {
 		$points = array();
-		$steps  = max( 8, (int) ceil( $radius * abs( $end_degrees - $start_degrees ) / 360 ) );
+		$steps  = max( 16, (int) ceil( $radius * abs( $end_degrees - $start_degrees ) / 180 ) );
 
 		for ( $step = 1; $step <= $steps; $step++ ) {
 			$degrees  = $start_degrees + ( ( $end_degrees - $start_degrees ) * ( $step / $steps ) );
@@ -1391,7 +1490,7 @@ final class Plugin {
 	private function clear_border_behind_label( $image, int $x1, int $y1, int $x2, int $y2, array $settings ): void {
 		$alpha = $this->opacity_to_gd_alpha( absint( $settings['url_background_opacity'] ?? 41 ) );
 		$color = $this->allocate_hex_color_alpha( $image, $settings['url_background_color'] ?? '#000000', $alpha );
-		imagefilledrectangle( $image, $x1, $y1, $x2, $y2, $color );
+		$this->draw_rounded_filled_rectangle( $image, $x1, $y1, $x2, $y2, absint( $settings['url_background_radius'] ?? 0 ), $color );
 	}
 
 	/**
@@ -1928,11 +2027,15 @@ final class Plugin {
 	/**
 	 * Resolve the font used for generated graphics.
 	 */
-	private function get_font_path(): string {
+	private function get_font_path( string $setting_key = 'custom_font_path' ): string {
 		$settings = $this->get_settings();
 		$font     = '';
 
-		if ( is_string( $settings['custom_font_path'] ) ) {
+		if ( isset( $settings[ $setting_key ] ) && is_string( $settings[ $setting_key ] ) ) {
+			$font = $this->resolve_font_path( $settings[ $setting_key ] );
+		}
+
+		if ( ! $font && 'custom_font_path' !== $setting_key && is_string( $settings['custom_font_path'] ) ) {
 			$font = $this->resolve_font_path( $settings['custom_font_path'] );
 		}
 
@@ -2403,11 +2506,15 @@ final class Plugin {
 			'gradient_direction'        => 'top_to_bottom',
 			'badge_background_color'    => '#000000',
 			'badge_background_opacity'  => 61,
+			'badge_background_radius'   => 0,
 			'url_background_color'      => '#000000',
 			'url_background_opacity'    => 41,
+			'url_background_radius'     => 0,
 			'image_display_mode'        => 'fit_width_cropped',
 			'logo_attachment_id'        => 0,
 			'custom_font_path'          => '',
+			'badge_font_path'           => '',
+			'url_font_path'             => '',
 			'border_thickness'          => 2,
 			'border_padding'            => 20,
 			'border_radius'             => 15,

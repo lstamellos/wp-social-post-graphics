@@ -12,6 +12,59 @@
 	text-decoration: none;
 }
 
+.wpspg-settings-wrap .submit {
+	margin-top: 20px;
+}
+
+.wpspg-settings-card {
+	background: #fff;
+	border: 1px solid #dcdcde;
+	box-shadow: 0 1px 1px rgb(0 0 0 / 4%);
+	margin: 20px 0;
+	max-width: 1120px;
+	padding: 20px 24px 24px;
+}
+
+.wpspg-settings-card > h2 {
+	margin-top: 0;
+}
+
+.wpspg-settings-card > p {
+	color: #50575e;
+	max-width: 760px;
+}
+
+.wpspg-settings-table label {
+	font-weight: 600;
+}
+
+.wpspg-design-settings-table.form-table {
+	margin-top: 12px;
+}
+
+.wpspg-design-settings-table.form-table th,
+.wpspg-design-settings-table.form-table td {
+	padding-bottom: 14px;
+	padding-top: 14px;
+}
+
+.wpspg-settings-section-row th {
+	background: #f6f7f7;
+	border-left: 4px solid #2271b1;
+	padding: 14px 16px !important;
+}
+
+.wpspg-settings-section-row h3 {
+	font-size: 1.05rem;
+	margin: 0;
+}
+
+.wpspg-settings-section-row p {
+	color: #50575e;
+	font-weight: 400;
+	margin: 4px 0 0;
+}
+
 .wpspg-settings-table th:first-child,
 .wpspg-settings-table td:first-child {
 	text-align: center;

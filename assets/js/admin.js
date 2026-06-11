@@ -3,14 +3,14 @@
 
 	var config = window.WPSPG || {};
 	var badgeInputClass = 'wpspg-editor-badge-input';
-	var hideDateInputClass = 'wpspg-editor-hide-date-input';
+	var showDateInputClass = 'wpspg-editor-show-date-input';
 
 	function limitBadgeText(value) {
 		var maxLength = parseInt(config.maxBadgeLength || 120, 10);
 		return String(value || '').slice(0, maxLength);
 	}
 
-	function urlWithBadgeOptions(url, badgeText, hideDate) {
+	function urlWithBadgeOptions(url, badgeText, showDate) {
 		var parsedUrl;
 
 		if (!url) {
@@ -20,27 +20,27 @@
 		try {
 			parsedUrl = new URL(url, window.location.origin);
 			parsedUrl.searchParams.set('category_badge_text', limitBadgeText(badgeText));
-			parsedUrl.searchParams.set('hide_post_date', hideDate ? '1' : '0');
+			parsedUrl.searchParams.set('show_post_date', showDate ? '1' : '0');
 			return parsedUrl.toString();
 		} catch (error) {
 			return url;
 		}
 	}
 
-	function isHideDateChecked() {
-		var input = document.querySelector('#wpspg_hide_post_date, .' + hideDateInputClass);
-		return input ? !!input.checked : !!config.hideDate;
+	function isShowDateChecked() {
+		var input = document.querySelector('#wpspg_show_post_date, .' + showDateInputClass);
+		return input ? !!input.checked : !!config.showDate;
 	}
 
 	function updateGenerateButtonUrls(value) {
 		var badgeText = limitBadgeText(value);
-		var hideDate = isHideDateChecked();
+		var showDate = isShowDateChecked();
 		var buttons = document.querySelectorAll('.wpspg-generate-button, .wpspg-editor-generate-button');
 
 		buttons.forEach(function (button) {
 			var baseUrl = button.getAttribute('data-wpspg-base-url') || button.href;
 			button.setAttribute('data-wpspg-base-url', baseUrl);
-			button.href = urlWithBadgeOptions(baseUrl, badgeText, hideDate);
+			button.href = urlWithBadgeOptions(baseUrl, badgeText, showDate);
 		});
 	}
 
@@ -56,9 +56,9 @@
 			updateGenerateButtonUrls(input.value);
 		});
 
-		var hideDate = document.querySelector('#wpspg_hide_post_date');
-		if (hideDate) {
-			hideDate.addEventListener('change', function () {
+		var showDate = document.querySelector('#wpspg_show_post_date');
+		if (showDate) {
+			showDate.addEventListener('change', function () {
 				updateGenerateButtonUrls(input.value);
 			});
 		}
@@ -84,8 +84,8 @@
 	}
 
 
-	function syncHideDateMeta(value) {
-		if (!window.wp || !window.wp.data || !config.hideDateMetaKey) {
+	function syncShowDateMeta(value) {
+		if (!window.wp || !window.wp.data || !config.showDateMetaKey) {
 			return;
 		}
 
@@ -97,7 +97,7 @@
 		editor.editPost({
 			meta: (function () {
 				var meta = {};
-				meta[config.hideDateMetaKey] = !!value;
+				meta[config.showDateMetaKey] = !!value;
 				return meta;
 			}())
 		});
@@ -142,10 +142,10 @@
 			var badgeState = useState(limitBadgeText(config.badgeText || ''));
 			var badgeText = badgeState[0];
 			var setBadgeText = badgeState[1];
-			var hideDateState = useState(!!config.hideDate);
-			var hideDate = hideDateState[0];
-			var setHideDate = hideDateState[1];
-			var generateUrl = urlWithBadgeOptions(config.generateUrl, badgeText, hideDate);
+			var showDateState = useState(!!config.showDate);
+			var showDate = showDateState[0];
+			var setShowDate = showDateState[1];
+			var generateUrl = urlWithBadgeOptions(config.generateUrl, badgeText, showDate);
 
 			function onBadgeChange(value) {
 				value = limitBadgeText(value);
@@ -153,9 +153,9 @@
 				syncBadgeMeta(value);
 			}
 
-			function onHideDateChange(value) {
-				setHideDate(!!value);
-				syncHideDateMeta(!!value);
+			function onShowDateChange(value) {
+				setShowDate(!!value);
+				syncShowDateMeta(!!value);
 			}
 
 			return el(
@@ -171,11 +171,12 @@
 					onChange: onBadgeChange,
 					value: badgeText
 				}),
-				el(CheckboxControl, {
-					checked: hideDate,
-					label: config.hideDateLabel || 'Hide post date',
-					onChange: onHideDateChange
-				}),
+				config.dateDisplayEnabled ? el(CheckboxControl, {
+					checked: showDate,
+					className: showDateInputClass,
+					label: config.showDateLabel || 'Show post date',
+					onChange: onShowDateChange
+				}) : null,
 				el('div', { className: 'wpspg-editor-sidebar-actions' },
 					el(Button, {
 						className: 'wpspg-editor-generate-button',

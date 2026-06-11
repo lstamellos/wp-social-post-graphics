@@ -3,7 +3,7 @@
  * Plugin Name:       WP Social Post Graphics
  * Plugin URI:        https://github.com/example/wp-social-post-graphics
  * Description:       Generates branded social media graphics from WordPress posts.
- * Version:           0.9.5
+ * Version:           1.0.0
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            WP Social Post Graphics Contributors
@@ -17,7 +17,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'WPSPG_VERSION', '0.9.5' );
+define( 'WPSPG_VERSION', '1.0.0' );
 define( 'WPSPG_FILE', __FILE__ );
 define( 'WPSPG_PATH', plugin_dir_path( __FILE__ ) );
 define( 'WPSPG_URL', plugin_dir_url( __FILE__ ) );

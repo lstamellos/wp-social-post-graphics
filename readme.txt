@@ -4,7 +4,7 @@ Tags: social media, images, open graph, posts, sharing
 Requires at least: 6.0
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.9.5
+Stable tag: 1.0.0
 License: GPL-3.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -14,7 +14,7 @@ Generate branded social media graphics from each post's featured image.
 
 WP Social Post Graphics generates share-ready images for common social media dimensions using each post's featured image, title, category, optional date, plugin-selected website logo, and site address.
 
-The generated artwork includes configurable featured-image placement, a configurable dark-to-transparent overlay for title readability, a configurable inset frame, a top-left category/date meta box with per-post date hiding, the plugin-selected website logo on the bottom-left frame, and the site address on the bottom-right frame.
+The generated artwork includes configurable featured-image placement, a configurable dark-to-transparent overlay for title readability, a configurable inset frame, a top-left category/date meta box with optional per-post date display, the plugin-selected website logo on the bottom-left frame, and the site address on the bottom-right frame.
 
 The first release includes:
 
@@ -22,7 +22,7 @@ The first release includes:
 * Manual editor buttons for older published posts.
 * A filtered Media Library view containing all generated graphics for the post.
 * Common social dimensions: Open Graph/Facebook/LinkedIn, X/Twitter landscape, square, portrait, stories, and Pinterest pin.
-* Settings for dimensions, the website logo, colors, custom font paths and sizes, image placement, global date hiding, custom URL text, frame styling, drop shadows, overlay opacity, badge background, and URL/logo background.
+* Settings for dimensions, the website logo, colors, custom font paths and sizes, image placement, optional date display, custom URL text, frame styling, drop shadows, overlay opacity, badge background and outline, and URL/logo background.
 * Uninstall cleanup for plugin-owned post metadata.
 
 == Installation ==
@@ -48,8 +48,11 @@ The generator uses a configured custom font path when provided, otherwise it att
 
 == Changelog ==
 
+= 1.0.0 =
+* Add opt-in per-post date display, smoother drop shadows, badge outline controls, and 1.0.0 metadata.
+
 = 0.9.5 =
-* Add global date hiding, custom URL text, font-size controls, and drop-shadow settings.
+* Add global date display, custom URL text, font-size controls, and drop-shadow settings.
 * Move per-post editor controls into the sidebar and show a View social post graphics button when graphics already exist.
 
 = 0.9.3 =

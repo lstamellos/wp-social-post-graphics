@@ -1589,17 +1589,37 @@ final class Plugin {
 		$line_type    = in_array( $line_type, array( 'solid', 'dashed', 'dotted' ), true ) ? $line_type : 'solid';
 		$thick_scaled = max( 1, $thickness * $scale );
 
-		if ( 'solid' === $line_type ) {
-			imagesetthickness( $border_layer, $thick_scaled );
-			$this->draw_polyline_segments( $border_layer, $points, $layer_color, 0, PHP_INT_MAX, $thick_scaled );
-		} else {
-			$dash_length = 'dotted' === $line_type ? $thick_scaled : max( $thick_scaled * 3, 24 * $scale );
-			$gap_length  = 'dotted' === $line_type ? max( $thick_scaled * 2, 10 * $scale ) : max( $thick_scaled * 2, 14 * $scale );
-			$this->draw_polyline_segments( $border_layer, $points, $layer_color, $dash_length, $gap_length, $thick_scaled );
-		}
+		$this->draw_scaled_rounded_border_segments( $border_layer, $points, $layer_color, $line_type, $thick_scaled, $scale );
 
 		imagecopyresampled( $image, $border_layer, 0, 0, 0, 0, $canvas_width, $canvas_height, $canvas_width * $scale, $canvas_height * $scale );
 		imagedestroy( $border_layer );
+
+		// Re-ink the final-size centerline after supersampling so borders retain
+		// a crisp, fully opaque core.
+		$native_points = $this->get_rounded_rectangle_points( $x1, $y1, $x2, $y2, $radius );
+		$this->draw_scaled_rounded_border_segments( $image, $native_points, $color, $line_type, $thickness, 1 );
+	}
+
+	/**
+	 * Draw rounded-border path segments with solid, dashed, or dotted styles.
+	 *
+	 * @param resource                       $image      Image resource.
+	 * @param array<int,array{x:float,y:float}> $points     Path points.
+	 * @param int                            $color      Line color.
+	 * @param string                         $line_type  Border line type.
+	 * @param int                            $thickness  Line thickness.
+	 * @param int                            $scale      Coordinate scale used for dash lengths.
+	 */
+	private function draw_scaled_rounded_border_segments( $image, array $points, int $color, string $line_type, int $thickness, int $scale ): void {
+		if ( 'solid' === $line_type ) {
+			imagesetthickness( $image, $thickness );
+			$this->draw_polyline_segments( $image, $points, $color, 0, PHP_INT_MAX, $thickness );
+			return;
+		}
+
+		$dash_length = 'dotted' === $line_type ? $thickness : max( $thickness * 3, 24 * $scale );
+		$gap_length  = 'dotted' === $line_type ? max( $thickness * 2, 10 * $scale ) : max( $thickness * 2, 14 * $scale );
+		$this->draw_polyline_segments( $image, $points, $color, $dash_length, $gap_length, $thickness );
 	}
 
 	/**

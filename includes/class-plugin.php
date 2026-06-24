@@ -811,8 +811,8 @@ final class Plugin {
 			$this->update_category_badge_override( $post_id, wp_unslash( $_GET['category_badge_text'] ) );
 		}
 
-		if ( isset( $_GET['wpspg_dimensions'] ) ) {
-			$this->update_post_dimensions( $post_id, wp_unslash( $_GET['wpspg_dimensions'] ) );
+		if ( isset( $_GET['wpspg_dimensions_submitted'] ) ) {
+			$this->update_post_dimensions( $post_id, wp_unslash( $_GET['wpspg_dimensions'] ?? array() ) );
 		}
 
 		if ( '' === $this->get_category_badge_override( $post_id ) ) {
@@ -1895,7 +1895,9 @@ final class Plugin {
 		}
 
 		$this->update_category_badge_override( $post_id, wp_unslash( $_POST['wpspg_category_badge_text'] ?? '' ) );
-		$this->update_post_dimensions( $post_id, wp_unslash( $_POST['wpspg_dimensions'] ?? array() ) );
+		if ( isset( $_POST['wpspg_dimensions_submitted'] ) ) {
+			$this->update_post_dimensions( $post_id, wp_unslash( $_POST['wpspg_dimensions'] ?? array() ) );
+		}
 	}
 
 	/**
@@ -1924,6 +1926,7 @@ final class Plugin {
 			<p class="description"><?php esc_html_e( 'Required one-line subtitle or description for the badge. Use the checkboxes to fill it from post metadata, then edit as needed.', 'wp-social-post-graphics' ); ?></p>
 			<div class="wpspg-dimension-options">
 				<p><strong><?php esc_html_e( 'Graphics to generate', 'wp-social-post-graphics' ); ?></strong></p>
+				<input type="hidden" name="wpspg_dimensions_submitted" value="1" />
 				<?php foreach ( self::DIMENSIONS as $key => $dimension ) : ?>
 					<label><input type="checkbox" name="wpspg_dimensions[]" value="<?php echo esc_attr( $key ); ?>" <?php checked( in_array( $key, $dimensions, true ) ); ?> /> <?php echo esc_html( $dimension['label'] . ' (' . $dimension['width'] . ' × ' . $dimension['height'] . ')' ); ?></label>
 				<?php endforeach; ?>
@@ -2752,9 +2755,7 @@ final class Plugin {
 	public function sanitize_dimensions_meta( $value ): array {
 		$value = is_array( $value ) ? $value : array();
 
-		$dimensions = array_values( array_intersect( array_map( 'sanitize_key', $value ), array_keys( self::DIMENSIONS ) ) );
-
-		return $dimensions ?: array_keys( self::DIMENSIONS );
+		return array_values( array_intersect( array_map( 'sanitize_key', $value ), array_keys( self::DIMENSIONS ) ) );
 	}
 
 	/**
@@ -2764,6 +2765,10 @@ final class Plugin {
 	 * @return string[]
 	 */
 	private function get_post_dimensions( int $post_id ): array {
+		if ( ! metadata_exists( 'post', $post_id, self::POST_DIMENSIONS_META ) ) {
+			return array_keys( self::DIMENSIONS );
+		}
+
 		$stored = get_post_meta( $post_id, self::POST_DIMENSIONS_META, true );
 
 		return $this->sanitize_dimensions_meta( is_array( $stored ) ? $stored : array() );

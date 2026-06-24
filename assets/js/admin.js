@@ -20,6 +20,7 @@
 			parsedUrl = new URL(url, window.location.origin);
 			parsedUrl.searchParams.set('category_badge_text', limitBadgeText(badgeText));
 			parsedUrl.searchParams.delete('wpspg_dimensions[]');
+			parsedUrl.searchParams.set('wpspg_dimensions_submitted', '1');
 			(dimensions || getSelectedDimensions()).forEach(function (dimension) {
 				parsedUrl.searchParams.append('wpspg_dimensions[]', dimension);
 			});

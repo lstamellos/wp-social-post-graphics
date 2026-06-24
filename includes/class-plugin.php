@@ -40,9 +40,9 @@ final class Plugin {
 	private const CATEGORY_BADGE_META = '_wpspg_category_badge_text';
 
 	/**
-	 * Post meta key used to show the publication date in the badge.
+	 * Post meta key used to store selected generated dimensions.
 	 */
-	private const SHOW_DATE_META = '_wpspg_show_post_date';
+	private const POST_DIMENSIONS_META = '_wpspg_dimensions';
 
 	/**
 	 * Notice transient prefix.
@@ -135,6 +135,7 @@ final class Plugin {
 		add_action( 'save_post', array( $this, 'save_article_badge_options' ) );
 		add_action( 'transition_post_status', array( $this, 'generate_when_published' ), 10, 3 );
 		add_action( 'admin_notices', array( $this, 'render_admin_notice' ) );
+		add_action( 'admin_bar_menu', array( $this, 'add_admin_bar_gallery_button' ), 90 );
 		add_action( 'pre_get_posts', array( $this, 'filter_generated_media_library' ) );
 		add_filter( 'ajax_query_attachments_args', array( $this, 'filter_generated_media_grid' ) );
 	}
@@ -172,14 +173,14 @@ final class Plugin {
 
 			register_post_meta(
 				$post_type,
-				self::SHOW_DATE_META,
+				self::POST_DIMENSIONS_META,
 				array(
 					'auth_callback'     => $auth_callback,
-					'default'           => false,
-					'sanitize_callback' => array( $this, 'sanitize_boolean_meta' ),
-					'show_in_rest'      => true,
+					'default'           => array(),
+					'sanitize_callback' => array( $this, 'sanitize_dimensions_meta' ),
+					'show_in_rest'      => array( 'schema' => array( 'type' => 'array', 'items' => array( 'type' => 'string' ) ) ),
 					'single'            => true,
-					'type'              => 'boolean',
+					'type'              => 'array',
 				)
 			);
 		}
@@ -227,31 +228,12 @@ final class Plugin {
 			<form method="post" action="options.php">
 				<?php settings_fields( 'wpspg_settings' ); ?>
 				<div class="wpspg-settings-card">
-					<h2><?php esc_html_e( 'Image dimensions', 'wp-social-post-graphics' ); ?></h2>
-					<p><?php esc_html_e( 'Choose which common social media graphics should be generated when a post is published or regenerated.', 'wp-social-post-graphics' ); ?></p>
-					<table class="widefat striped wpspg-settings-table">
-					<thead>
-						<tr>
-							<th scope="col"><?php esc_html_e( 'Generate', 'wp-social-post-graphics' ); ?></th>
-							<th scope="col"><?php esc_html_e( 'Format', 'wp-social-post-graphics' ); ?></th>
-							<th scope="col"><?php esc_html_e( 'Size', 'wp-social-post-graphics' ); ?></th>
-							<th scope="col"><?php esc_html_e( 'Use', 'wp-social-post-graphics' ); ?></th>
-						</tr>
-					</thead>
-					<tbody>
-						<?php foreach ( self::DIMENSIONS as $key => $dimension ) : ?>
-							<?php $dimension_field_id = 'wpspg_dimension_' . $key; ?>
-							<tr>
-								<td>
-									<input type="checkbox" id="<?php echo esc_attr( $dimension_field_id ); ?>" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[dimensions][]" value="<?php echo esc_attr( $key ); ?>" <?php checked( in_array( $key, $settings['dimensions'], true ) ); ?> />
-								</td>
-								<td><label for="<?php echo esc_attr( $dimension_field_id ); ?>"><?php echo esc_html( $dimension['label'] ); ?></label></td>
-								<td><?php echo esc_html( $dimension['width'] . ' × ' . $dimension['height'] ); ?></td>
-								<td><?php echo esc_html( $dimension['description'] ); ?></td>
-							</tr>
-						<?php endforeach; ?>
-					</tbody>
-					</table>
+					<h2><?php esc_html_e( 'Automatic generation', 'wp-social-post-graphics' ); ?></h2>
+					<p><?php esc_html_e( 'Control whether Social Post Graphics should create images automatically when new posts are published. Dimensions are selected per post in the editor.', 'wp-social-post-graphics' ); ?></p>
+					<label for="wpspg_auto_generate_enabled">
+						<input type="checkbox" id="wpspg_auto_generate_enabled" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[auto_generate_enabled]" value="1" <?php checked( $settings['auto_generate_enabled'] ); ?> />
+						<?php esc_html_e( 'Automatically generate graphics for newly published posts', 'wp-social-post-graphics' ); ?>
+					</label>
 				</div>
 
 				<div class="wpspg-settings-card">
@@ -352,16 +334,7 @@ final class Plugin {
 							<p class="description"><?php esc_html_e( 'Optional text to show in the generated URL badge instead of the site home URL.', 'wp-social-post-graphics' ); ?></p>
 						</td>
 					</tr>
-					<tr>
-						<th scope="row"><?php esc_html_e( 'Date display', 'wp-social-post-graphics' ); ?></th>
-						<td>
-							<label for="wpspg_date_display_enabled">
-								<input type="checkbox" id="wpspg_date_display_enabled" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[date_display_enabled]" value="1" <?php checked( $settings['date_display_enabled'] ); ?> />
-								<?php esc_html_e( 'Enable post dates in generated badges', 'wp-social-post-graphics' ); ?>
-							</label>
-							<p class="description"><?php esc_html_e( 'When enabled, editors can opt in to showing dates per post. Dates are hidden everywhere when this is off.', 'wp-social-post-graphics' ); ?></p>
-						</td>
-					</tr>
+
 					<?php $this->render_settings_section_row( __( 'Typography', 'wp-social-post-graphics' ), __( 'Optionally override fonts and sizes for titles, badges, and URL text.', 'wp-social-post-graphics' ) ); ?>
 					<tr>
 						<th scope="row"><label for="wpspg_custom_font_path"><?php esc_html_e( 'Custom title font file path', 'wp-social-post-graphics' ); ?></label></th>
@@ -506,17 +479,7 @@ final class Plugin {
 		$defaults = $this->get_default_settings();
 		$settings = $defaults;
 
-		$requested_dimensions = isset( $input['dimensions'] ) && is_array( $input['dimensions'] ) ? $input['dimensions'] : array();
-		$settings['dimensions'] = array_values(
-			array_intersect(
-				array_map( 'sanitize_key', $requested_dimensions ),
-				array_keys( self::DIMENSIONS )
-			)
-		);
-
-		if ( empty( $settings['dimensions'] ) ) {
-			$settings['dimensions'] = $defaults['dimensions'];
-		}
+		$settings['auto_generate_enabled'] = ! empty( $input['auto_generate_enabled'] );
 
 		if ( ! isset( $input['overlay_color'] ) && isset( $input['gradient_color'] ) ) {
 			$input['overlay_color'] = $input['gradient_color'];
@@ -772,13 +735,13 @@ final class Plugin {
 			'wpspg-admin',
 			'WPSPG',
 			array(
-				'badgeMetaKey'     => self::CATEGORY_BADGE_META,
-				'showDateMetaKey'  => self::SHOW_DATE_META,
-				'badgeText'        => $post_id ? $this->get_category_badge_override( $post_id ) : '',
-				'badgeTextLabel'   => esc_html__( 'Badge text', 'wp-social-post-graphics' ),
-				'showDate'         => $post_id ? $this->get_show_post_date( $post_id ) : false,
-				'showDateLabel'    => esc_html__( 'Show post date', 'wp-social-post-graphics' ),
-				'dateDisplayEnabled' => ! empty( $this->get_settings()['date_display_enabled'] ),
+				'badgeMetaKey'      => self::CATEGORY_BADGE_META,
+				'dimensionsMetaKey' => self::POST_DIMENSIONS_META,
+				'badgeSources'      => $post_id ? $this->get_badge_source_values( $post_id ) : array(),
+				'dimensionOptions'  => $this->get_dimension_options_for_editor(),
+				'dimensions'        => $post_id ? $this->get_post_dimensions( $post_id ) : array_keys( self::DIMENSIONS ),
+				'badgeText'         => $post_id ? $this->get_category_badge_override( $post_id ) : '',
+				'badgeTextLabel'    => esc_html__( 'Badge subtitle', 'wp-social-post-graphics' ),
 				'buttonText'       => esc_html__( 'Generate social graphics', 'wp-social-post-graphics' ),
 				'generateUrl'      => $post_id ? $this->get_generate_url( $post_id ) : '',
 				'hasGenerated'     => (bool) $has_generated_graphics,
@@ -848,8 +811,12 @@ final class Plugin {
 			$this->update_category_badge_override( $post_id, wp_unslash( $_GET['category_badge_text'] ) );
 		}
 
-		if ( isset( $_GET['show_post_date'] ) ) {
-			$this->update_show_post_date( $post_id, $this->sanitize_boolean_meta( wp_unslash( $_GET['show_post_date'] ) ) );
+		if ( isset( $_GET['wpspg_dimensions'] ) ) {
+			$this->update_post_dimensions( $post_id, wp_unslash( $_GET['wpspg_dimensions'] ) );
+		}
+
+		if ( '' === $this->get_category_badge_override( $post_id ) ) {
+			wp_die( esc_html__( 'Badge text is required before graphics can be generated.', 'wp-social-post-graphics' ) );
 		}
 
 		$result = $this->generate_graphics_for_post( $post_id, true );
@@ -867,7 +834,7 @@ final class Plugin {
 	 * @param WP_Post $post       Post object.
 	 */
 	public function generate_when_published( string $new_status, string $old_status, WP_Post $post ): void {
-		if ( 'publish' !== $new_status || 'publish' === $old_status ) {
+		if ( 'publish' !== $new_status || 'publish' === $old_status || empty( $this->get_settings()['auto_generate_enabled'] ) ) {
 			return;
 		}
 
@@ -916,6 +883,33 @@ final class Plugin {
 			<?php endif; ?>
 		</div>
 		<?php
+	}
+
+	/**
+	 * Add an admin-bar shortcut to generated graphics for the current post.
+	 *
+	 * @param \WP_Admin_Bar $admin_bar Admin bar instance.
+	 */
+	public function add_admin_bar_gallery_button( \WP_Admin_Bar $admin_bar ): void {
+		if ( ! is_user_logged_in() || ! current_user_can( 'manage_options' ) ) {
+			return;
+		}
+
+		$post = get_post();
+		if ( ! $post instanceof WP_Post || ! $this->is_supported_post_type( $post->post_type ) || ! $this->get_generated_attachment_ids( $post->ID ) ) {
+			return;
+		}
+
+		$admin_bar->add_node(
+			array(
+				'id'    => 'wpspg-social-post-graphics',
+				'title' => esc_html__( 'Social Post Graphics', 'wp-social-post-graphics' ),
+				'href'  => $this->get_media_library_url( $post->ID ),
+				'meta'  => array(
+					'title' => esc_attr__( 'View generated social post graphics', 'wp-social-post-graphics' ),
+				),
+			)
+		);
 	}
 
 	/**
@@ -987,6 +981,11 @@ final class Plugin {
 			return $result;
 		}
 
+		if ( '' === $this->get_category_badge_override( $post_id ) ) {
+			$result['errors'][] = esc_html__( 'Badge text is required before graphics can be generated.', 'wp-social-post-graphics' );
+			return $result;
+		}
+
 		if ( ! function_exists( 'imagecreatetruecolor' ) || ! function_exists( 'imagecopyresampled' ) ) {
 			$result['errors'][] = esc_html__( 'The PHP GD extension is required to generate social graphics.', 'wp-social-post-graphics' );
 			return $result;
@@ -1033,7 +1032,7 @@ final class Plugin {
 		$settings = $this->get_settings();
 		$logo     = $this->get_logo_image( absint( $settings['logo_attachment_id'] ) );
 
-		foreach ( $settings['dimensions'] as $dimension_key ) {
+		foreach ( $this->get_post_dimensions( $post_id ) as $dimension_key ) {
 			if ( empty( self::DIMENSIONS[ $dimension_key ] ) ) {
 				continue;
 			}
@@ -1896,7 +1895,7 @@ final class Plugin {
 		}
 
 		$this->update_category_badge_override( $post_id, wp_unslash( $_POST['wpspg_category_badge_text'] ?? '' ) );
-		$this->update_show_post_date( $post_id, isset( $_POST['wpspg_show_post_date'] ) );
+		$this->update_post_dimensions( $post_id, wp_unslash( $_POST['wpspg_dimensions'] ?? array() ) );
 	}
 
 	/**
@@ -1909,21 +1908,26 @@ final class Plugin {
 			return;
 		}
 
-		$settings             = $this->get_settings();
-		$date_display_enabled = ! empty( $settings['date_display_enabled'] );
+		$badge_sources = $this->get_badge_source_values( $post_id );
+		$dimensions     = $this->get_post_dimensions( $post_id );
 
 		?>
 		<div class="wpspg-category-badge-field">
 			<?php wp_nonce_field( 'wpspg_category_badge_' . $post_id, 'wpspg_category_badge_nonce' ); ?>
 			<label for="wpspg_category_badge_text"><?php esc_html_e( 'Badge text', 'wp-social-post-graphics' ); ?></label>
-			<input type="text" id="wpspg_category_badge_text" name="wpspg_category_badge_text" value="<?php echo esc_attr( $this->get_category_badge_override( $post_id ) ); ?>" maxlength="120" class="widefat wpspg-category-badge-input" />
-			<?php if ( $date_display_enabled ) : ?>
-				<label class="wpspg-show-date-field" for="wpspg_show_post_date">
-					<input type="checkbox" id="wpspg_show_post_date" name="wpspg_show_post_date" value="1" <?php checked( $this->get_show_post_date( $post_id ) ); ?> />
-					<?php esc_html_e( 'Show post date', 'wp-social-post-graphics' ); ?>
-				</label>
-			<?php endif; ?>
-			<p class="description"><?php esc_html_e( 'Optional replacement for the generated category badge text. Max 120 characters. When date display is enabled in settings, check Show post date to include the date in generated badges.', 'wp-social-post-graphics' ); ?></p>
+			<input type="text" id="wpspg_category_badge_text" name="wpspg_category_badge_text" value="<?php echo esc_attr( $this->get_category_badge_override( $post_id ) ); ?>" maxlength="120" class="widefat wpspg-category-badge-input" required />
+			<div class="wpspg-badge-source-options">
+				<?php foreach ( $badge_sources as $source_key => $source ) : ?>
+					<label><input type="checkbox" class="wpspg-badge-source-checkbox" value="<?php echo esc_attr( $source['value'] ); ?>" data-wpspg-source="<?php echo esc_attr( $source_key ); ?>" /> <?php echo esc_html( $source['label'] ); ?></label>
+				<?php endforeach; ?>
+			</div>
+			<p class="description"><?php esc_html_e( 'Required one-line subtitle or description for the badge. Use the checkboxes to fill it from post metadata, then edit as needed.', 'wp-social-post-graphics' ); ?></p>
+			<div class="wpspg-dimension-options">
+				<p><strong><?php esc_html_e( 'Graphics to generate', 'wp-social-post-graphics' ); ?></strong></p>
+				<?php foreach ( self::DIMENSIONS as $key => $dimension ) : ?>
+					<label><input type="checkbox" name="wpspg_dimensions[]" value="<?php echo esc_attr( $key ); ?>" <?php checked( in_array( $key, $dimensions, true ) ); ?> /> <?php echo esc_html( $dimension['label'] . ' (' . $dimension['width'] . ' × ' . $dimension['height'] . ')' ); ?></label>
+				<?php endforeach; ?>
+			</div>
 		</div>
 		<?php
 	}
@@ -2090,12 +2094,7 @@ final class Plugin {
 	 * @param WP_Post $post Source post.
 	 */
 	private function get_post_meta_label( WP_Post $post ): string {
-		$override = $this->get_category_badge_override( $post->ID );
-		$label    = '' !== $override ? $override : $this->get_default_category_badge_text( $post );
-
-		if ( $this->get_show_post_date( $post->ID ) ) {
-			$label .= ' · ' . get_the_date( '', $post );
-		}
+		$label = $this->get_category_badge_override( $post->ID );
 
 		return strtoupper( $this->decode_text_for_image( $label ) );
 	}
@@ -2745,31 +2744,65 @@ final class Plugin {
 	}
 
 	/**
-	 * Get whether the generated badge should include the post date.
+	 * Sanitize selected dimensions.
 	 *
-	 * @param int $post_id Post ID.
+	 * @param mixed $value Raw selected dimensions.
+	 * @return string[]
 	 */
-	private function get_show_post_date( int $post_id ): bool {
-		$settings = $this->get_settings();
+	public function sanitize_dimensions_meta( $value ): array {
+		$value = is_array( $value ) ? $value : array();
 
-		return ! empty( $settings['date_display_enabled'] ) && $this->sanitize_boolean_meta( get_post_meta( $post_id, self::SHOW_DATE_META, true ) );
+		$dimensions = array_values( array_intersect( array_map( 'sanitize_key', $value ), array_keys( self::DIMENSIONS ) ) );
+
+		return $dimensions ?: array_keys( self::DIMENSIONS );
 	}
 
 	/**
-	 * Update whether the generated badge should include the post date.
+	 * Get dimensions selected for a post.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return string[]
+	 */
+	private function get_post_dimensions( int $post_id ): array {
+		$stored = get_post_meta( $post_id, self::POST_DIMENSIONS_META, true );
+
+		return $this->sanitize_dimensions_meta( is_array( $stored ) ? $stored : array() );
+	}
+
+	/**
+	 * Store dimensions selected for a post.
 	 *
 	 * @param int   $post_id Post ID.
-	 * @param mixed $value   Raw boolean-like value.
+	 * @param mixed $value   Raw selected dimensions.
 	 */
-	private function update_show_post_date( int $post_id, $value ): void {
-		$show_date = $this->sanitize_boolean_meta( $value );
+	private function update_post_dimensions( int $post_id, $value ): void {
+		update_post_meta( $post_id, self::POST_DIMENSIONS_META, $this->sanitize_dimensions_meta( $value ) );
+	}
 
-		if ( ! $show_date ) {
-			delete_post_meta( $post_id, self::SHOW_DATE_META );
-			return;
-		}
+	/**
+	 * Get dynamic source values that can fill the badge text.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return array<string,array{label:string,value:string}>
+	 */
+	private function get_badge_source_values( int $post_id ): array {
+		$categories = wp_get_post_terms( $post_id, 'category', array( 'fields' => 'names' ) );
+		$tags       = wp_get_post_terms( $post_id, 'post_tag', array( 'fields' => 'names' ) );
 
-		update_post_meta( $post_id, self::SHOW_DATE_META, true );
+		return array(
+			'category' => array(
+				'label' => __( 'Use post category', 'wp-social-post-graphics' ),
+				'value' => ! is_wp_error( $categories ) && $categories ? implode( ', ', $categories ) : '',
+			),
+			'tags'     => array(
+				'label' => __( 'Use post tags', 'wp-social-post-graphics' ),
+				'value' => ! is_wp_error( $tags ) && $tags ? implode( ', ', $tags ) : '',
+			),
+			'date'     => array(
+				'label' => __( 'Use post date', 'wp-social-post-graphics' ),
+				'value' => get_the_date( '', $post_id ),
+			),
+		);
 	}
 
 	/**
@@ -2936,6 +2969,24 @@ final class Plugin {
 	}
 
 	/**
+	 * Get dimension option data for the editor UI.
+	 *
+	 * @return array<int,array{key:string,label:string}>
+	 */
+	private function get_dimension_options_for_editor(): array {
+		$options = array();
+
+		foreach ( self::DIMENSIONS as $key => $dimension ) {
+			$options[] = array(
+				'key'   => $key,
+				'label' => sprintf( '%s (%d × %d)', $dimension['label'], $dimension['width'], $dimension['height'] ),
+			);
+		}
+
+		return $options;
+	}
+
+	/**
 	 * Get default plugin settings.
 	 *
 	 * @return array<string, mixed>
@@ -2943,6 +2994,7 @@ final class Plugin {
 	private function get_default_settings(): array {
 		return array(
 			'dimensions'                => array_keys( self::DIMENSIONS ),
+			'auto_generate_enabled'     => true,
 			'date_display_enabled'     => false,
 			'text_color'                => '#ffffff',
 			'accent_color'              => '#ffffff',

@@ -3,14 +3,13 @@
 
 	var config = window.WPSPG || {};
 	var badgeInputClass = 'wpspg-editor-badge-input';
-	var showDateInputClass = 'wpspg-editor-show-date-input';
 
 	function limitBadgeText(value) {
 		var maxLength = parseInt(config.maxBadgeLength || 120, 10);
 		return String(value || '').slice(0, maxLength);
 	}
 
-	function urlWithBadgeOptions(url, badgeText, showDate) {
+	function urlWithBadgeOptions(url, badgeText, dimensions) {
 		var parsedUrl;
 
 		if (!url) {
@@ -20,27 +19,33 @@
 		try {
 			parsedUrl = new URL(url, window.location.origin);
 			parsedUrl.searchParams.set('category_badge_text', limitBadgeText(badgeText));
-			parsedUrl.searchParams.set('show_post_date', showDate ? '1' : '0');
+			parsedUrl.searchParams.delete('wpspg_dimensions[]');
+			parsedUrl.searchParams.set('wpspg_dimensions_submitted', '1');
+			(dimensions || getSelectedDimensions()).forEach(function (dimension) {
+				parsedUrl.searchParams.append('wpspg_dimensions[]', dimension);
+			});
 			return parsedUrl.toString();
 		} catch (error) {
 			return url;
 		}
 	}
 
-	function isShowDateChecked() {
-		var input = document.querySelector('#wpspg_show_post_date, .' + showDateInputClass);
-		return input ? !!input.checked : !!config.showDate;
+	function getSelectedDimensions() {
+		var checked = Array.prototype.slice.call(document.querySelectorAll('.wpspg-dimension-input:checked, input[name="wpspg_dimensions[]"]:checked'));
+		return checked.map(function (input) { return input.value; });
 	}
+
 
 	function updateGenerateButtonUrls(value) {
 		var badgeText = limitBadgeText(value);
-		var showDate = isShowDateChecked();
+		var dimensions = getSelectedDimensions();
 		var buttons = document.querySelectorAll('.wpspg-generate-button, .wpspg-editor-generate-button');
 
 		buttons.forEach(function (button) {
 			var baseUrl = button.getAttribute('data-wpspg-base-url') || button.href;
 			button.setAttribute('data-wpspg-base-url', baseUrl);
-			button.href = urlWithBadgeOptions(baseUrl, badgeText, showDate);
+			button.href = urlWithBadgeOptions(baseUrl, badgeText, dimensions);
+			button.classList.toggle('disabled', !badgeText);
 		});
 	}
 
@@ -56,12 +61,17 @@
 			updateGenerateButtonUrls(input.value);
 		});
 
-		var showDate = document.querySelector('#wpspg_show_post_date');
-		if (showDate) {
-			showDate.addEventListener('change', function () {
+		document.querySelectorAll('.wpspg-badge-source-checkbox').forEach(function (checkbox) {
+			checkbox.addEventListener('change', function () {
+				var values = Array.prototype.slice.call(document.querySelectorAll('.wpspg-badge-source-checkbox:checked')).map(function (checked) { return checked.value; }).filter(Boolean);
+				input.value = limitBadgeText(values.join(' · '));
 				updateGenerateButtonUrls(input.value);
 			});
-		}
+		});
+
+		document.querySelectorAll('input[name="wpspg_dimensions[]"]').forEach(function (checkbox) {
+			checkbox.addEventListener('change', function () { updateGenerateButtonUrls(input.value); });
+		});
 	}
 
 	function syncBadgeMeta(value) {
@@ -78,26 +88,6 @@
 			meta: (function () {
 				var meta = {};
 				meta[config.badgeMetaKey] = limitBadgeText(value);
-				return meta;
-			}())
-		});
-	}
-
-
-	function syncShowDateMeta(value) {
-		if (!window.wp || !window.wp.data || !config.showDateMetaKey) {
-			return;
-		}
-
-		var editor = window.wp.data.dispatch('core/editor');
-		if (!editor || !editor.editPost) {
-			return;
-		}
-
-		editor.editPost({
-			meta: (function () {
-				var meta = {};
-				meta[config.showDateMetaKey] = !!value;
 				return meta;
 			}())
 		});
@@ -142,10 +132,13 @@
 			var badgeState = useState(limitBadgeText(config.badgeText || ''));
 			var badgeText = badgeState[0];
 			var setBadgeText = badgeState[1];
-			var showDateState = useState(!!config.showDate);
-			var showDate = showDateState[0];
-			var setShowDate = showDateState[1];
-			var generateUrl = urlWithBadgeOptions(config.generateUrl, badgeText, showDate);
+			var dimensionState = useState(config.dimensions || []);
+			var dimensions = dimensionState[0];
+			var setDimensions = dimensionState[1];
+			var sourceState = useState({});
+			var sources = sourceState[0];
+			var setSources = sourceState[1];
+			var generateUrl = urlWithBadgeOptions(config.generateUrl, badgeText, dimensions);
 
 			function onBadgeChange(value) {
 				value = limitBadgeText(value);
@@ -153,9 +146,20 @@
 				syncBadgeMeta(value);
 			}
 
-			function onShowDateChange(value) {
-				setShowDate(!!value);
-				syncShowDateMeta(!!value);
+			function syncDimensions(nextDimensions) {
+				setDimensions(nextDimensions);
+				if (window.wp && window.wp.data && config.dimensionsMetaKey) {
+					var meta = {};
+					meta[config.dimensionsMetaKey] = nextDimensions;
+					window.wp.data.dispatch('core/editor').editPost({ meta: meta });
+				}
+			}
+
+			function toggleSource(sourceKey, checked) {
+				var nextSources = Object.assign({}, sources);
+				nextSources[sourceKey] = !!checked;
+				setSources(nextSources);
+				onBadgeChange(Object.keys(nextSources).filter(function (key) { return nextSources[key] && config.badgeSources[key] && config.badgeSources[key].value; }).map(function (key) { return config.badgeSources[key].value; }).join(' · '));
 			}
 
 			return el(
@@ -171,16 +175,32 @@
 					onChange: onBadgeChange,
 					value: badgeText
 				}),
-				config.dateDisplayEnabled ? el(CheckboxControl, {
-					checked: showDate,
-					className: showDateInputClass,
-					label: config.showDateLabel || 'Show post date',
-					onChange: onShowDateChange
-				}) : null,
+				el('div', { className: 'wpspg-editor-badge-sources' }, Object.keys(config.badgeSources || {}).map(function (sourceKey) {
+					var source = config.badgeSources[sourceKey];
+					return el(CheckboxControl, {
+						checked: !!sources[sourceKey],
+						disabled: !source.value,
+						key: sourceKey,
+						label: source.label,
+						onChange: function (checked) { toggleSource(sourceKey, checked); }
+					});
+				})),
+				el('div', { className: 'wpspg-editor-dimensions' }, el('p', {}, 'Graphics to generate'), (config.dimensionOptions || []).map(function (option) {
+					return el(CheckboxControl, {
+						checked: dimensions.indexOf(option.key) !== -1,
+						key: option.key,
+						label: option.label,
+						onChange: function (checked) {
+							var next = checked ? dimensions.concat([option.key]) : dimensions.filter(function (key) { return key !== option.key; });
+							syncDimensions(next.length ? next : dimensions);
+						}
+					});
+				})),
 				el('div', { className: 'wpspg-editor-sidebar-actions' },
 					el(Button, {
 						className: 'wpspg-editor-generate-button',
-						href: generateUrl,
+						disabled: !badgeText,
+						href: badgeText ? generateUrl : undefined,
 						isSecondary: true,
 						target: '_blank'
 					}, config.buttonText || 'Generate social graphics'),

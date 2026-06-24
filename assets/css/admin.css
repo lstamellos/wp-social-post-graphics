@@ -171,3 +171,26 @@
 	justify-content: center;
 	text-align: center;
 }
+
+.wpspg-badge-source-options,
+.wpspg-dimension-options {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	margin: 10px 0;
+}
+
+.wpspg-editor-badge-sources,
+.wpspg-editor-dimensions {
+	margin-bottom: 12px;
+}
+
+.wpspg-editor-dimensions > p {
+	font-weight: 600;
+	margin: 0 0 8px;
+}
+
+.wpspg-generate-button.disabled {
+	opacity: 0.6;
+	pointer-events: none;
+}

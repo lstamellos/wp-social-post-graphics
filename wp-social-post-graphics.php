@@ -3,10 +3,10 @@
  * Plugin Name:       WP Social Post Graphics
  * Plugin URI:        https://github.com/example/wp-social-post-graphics
  * Description:       Generates branded social media graphics from WordPress posts.
- * Version:           1.0.1
+ * Version:           1.1.2
  * Requires at least: 6.0
  * Requires PHP:      7.4
- * Author:            WP Social Post Graphics Contributors
+ * Author:            OmniaTV Collective
  * License:           GPL-3.0-or-later
  * License URI:       https://www.gnu.org/licenses/gpl-3.0.html
  * Text Domain:       wp-social-post-graphics
@@ -17,7 +17,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'WPSPG_VERSION', '1.0.1' );
+define( 'WPSPG_VERSION', '1.1.2' );
 define( 'WPSPG_FILE', __FILE__ );
 define( 'WPSPG_PATH', plugin_dir_path( __FILE__ ) );
 define( 'WPSPG_URL', plugin_dir_url( __FILE__ ) );

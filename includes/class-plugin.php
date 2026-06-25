@@ -305,8 +305,15 @@ final class Plugin {
 					</tr>
 					<?php $this->render_settings_section_row( __( 'Color and overlay', 'wp-social-post-graphics' ), __( 'Control global text, frame, and readability overlay colors.', 'wp-social-post-graphics' ) ); ?>
 					<tr>
-						<th scope="row"><label for="wpspg_text_color"><?php esc_html_e( 'Text color', 'wp-social-post-graphics' ); ?></label></th>
+						<th scope="row"><label for="wpspg_text_color"><?php esc_html_e( 'Title text color', 'wp-social-post-graphics' ); ?></label></th>
 						<td><input type="text" id="wpspg_text_color" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[text_color]" value="<?php echo esc_attr( $settings['text_color'] ); ?>" class="regular-text" /></td>
+					</tr>
+					<tr>
+						<th scope="row"><label for="wpspg_carousel_text_color"><?php esc_html_e( 'Carousel text color', 'wp-social-post-graphics' ); ?></label></th>
+						<td>
+							<input type="text" id="wpspg_carousel_text_color" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[carousel_text_color]" value="<?php echo esc_attr( $settings['carousel_text_color'] ); ?>" class="regular-text" />
+							<p class="description"><?php esc_html_e( 'Leave blank to use the title text color.', 'wp-social-post-graphics' ); ?></p>
+						</td>
 					</tr>
 					<tr>
 						<th scope="row"><label for="wpspg_accent_color"><?php esc_html_e( 'Graphics frame color', 'wp-social-post-graphics' ); ?></label></th>
@@ -372,7 +379,9 @@ final class Plugin {
 						</td>
 					</tr>
 
-					<?php $this->render_settings_section_row( __( 'Typography', 'wp-social-post-graphics' ), __( 'Optionally override fonts and sizes for titles, badges, and URL text.', 'wp-social-post-graphics' ) ); ?>
+					<?php $this->render_settings_section_row( __( 'Typography', 'wp-social-post-graphics' ), __( 'Optionally override fonts, sizes, and vertical placement for titles, badges, URL text, and carousel text.', 'wp-social-post-graphics' ) ); ?>
+					<?php $this->render_vertical_alignment_row( 'title_vertical_alignment', __( 'Title vertical alignment', 'wp-social-post-graphics' ), __( 'Choose where the post title sits inside its available text block.', 'wp-social-post-graphics' ), $settings ); ?>
+					<?php $this->render_vertical_alignment_row( 'carousel_vertical_alignment', __( 'Carousel text vertical alignment', 'wp-social-post-graphics' ), __( 'Choose where carousel slide text sits inside the same available block; bottom matches the title graphic.', 'wp-social-post-graphics' ), $settings ); ?>
 					<tr>
 						<th scope="row"><label for="wpspg_custom_font_path"><?php esc_html_e( 'Custom title font file path', 'wp-social-post-graphics' ); ?></label></th>
 						<td>
@@ -465,6 +474,7 @@ final class Plugin {
 					<?php $this->render_shadow_settings_row( 'frame', __( 'Frame drop shadow', 'wp-social-post-graphics' ), $settings ); ?>
 					<?php $this->render_shadow_settings_row( 'badge', __( 'Badge drop shadow', 'wp-social-post-graphics' ), $settings ); ?>
 					<?php $this->render_shadow_settings_row( 'title', __( 'Title letter drop shadow', 'wp-social-post-graphics' ), $settings ); ?>
+					<?php $this->render_shadow_settings_row( 'carousel', __( 'Carousel text letter drop shadow', 'wp-social-post-graphics' ), $settings ); ?>
 					</table>
 				</div>
 				<?php submit_button(); ?>
@@ -487,6 +497,30 @@ final class Plugin {
 				<h3><?php echo esc_html( $title ); ?></h3>
 				<p><?php echo esc_html( $description ); ?></p>
 			</th>
+		</tr>
+		<?php
+	}
+
+	/**
+	 * Render vertical alignment controls for title and carousel text blocks.
+	 *
+	 * @param string               $key         Setting key.
+	 * @param string               $label       Row label.
+	 * @param string               $description Help text.
+	 * @param array<string, mixed> $settings    Plugin settings.
+	 */
+	private function render_vertical_alignment_row( string $key, string $label, string $description, array $settings ): void {
+		?>
+		<tr>
+			<th scope="row"><label for="wpspg_<?php echo esc_attr( $key ); ?>"><?php echo esc_html( $label ); ?></label></th>
+			<td>
+				<select id="wpspg_<?php echo esc_attr( $key ); ?>" name="<?php echo esc_attr( self::OPTION_NAME . '[' . $key . ']' ); ?>">
+					<option value="bottom" <?php selected( $settings[ $key ], 'bottom' ); ?>><?php esc_html_e( 'Bottom', 'wp-social-post-graphics' ); ?></option>
+					<option value="middle" <?php selected( $settings[ $key ], 'middle' ); ?>><?php esc_html_e( 'Middle', 'wp-social-post-graphics' ); ?></option>
+					<option value="top" <?php selected( $settings[ $key ], 'top' ); ?>><?php esc_html_e( 'Top', 'wp-social-post-graphics' ); ?></option>
+				</select>
+				<p class="description"><?php echo esc_html( $description ); ?></p>
+			</td>
 		</tr>
 		<?php
 	}
@@ -544,11 +578,11 @@ final class Plugin {
 			$input['overlay_color'] = $input['gradient_color'];
 		}
 
-		foreach ( array( 'text_color', 'accent_color', 'overlay_color', 'badge_background_color', 'badge_outline_color', 'url_background_color', 'frame_outline_color', 'frame_shadow_color', 'badge_shadow_color', 'title_shadow_color' ) as $color_key ) {
-			$raw_color = $input[ $color_key ] ?? '';
+		foreach ( array( 'text_color', 'carousel_text_color', 'accent_color', 'overlay_color', 'badge_background_color', 'badge_outline_color', 'url_background_color', 'frame_outline_color', 'frame_shadow_color', 'badge_shadow_color', 'title_shadow_color', 'carousel_shadow_color' ) as $color_key ) {
+			$raw_color = ( 'carousel_shadow_color' === $color_key && ! isset( $input[ $color_key ] ) ) ? ( $input['title_shadow_color'] ?? '' ) : ( $input[ $color_key ] ?? '' );
 			$color     = is_scalar( $raw_color ) ? sanitize_hex_color( wp_unslash( $raw_color ) ) : '';
 
-			$settings[ $color_key ] = $color ?: $defaults[ $color_key ];
+			$settings[ $color_key ] = $color ?: ( $defaults[ $color_key ] ?? '' );
 		}
 
 		$settings['date_display_enabled'] = ! empty( $input['date_display_enabled'] );
@@ -599,6 +633,14 @@ final class Plugin {
 			$defaults['image_display_mode']
 		);
 
+		foreach ( array( 'title_vertical_alignment', 'carousel_vertical_alignment' ) as $alignment_key ) {
+			$settings[ $alignment_key ] = $this->sanitize_choice(
+				$input[ $alignment_key ] ?? $defaults[ $alignment_key ],
+				array( 'bottom', 'middle', 'top' ),
+				$defaults[ $alignment_key ]
+			);
+		}
+
 		$settings['logo_attachment_id'] = $this->sanitize_logo_attachment_id( $input['logo_attachment_id'] ?? $defaults['logo_attachment_id'] );
 
 		foreach ( array( 'custom_font_path', 'badge_font_path', 'url_font_path', 'carousel_heading_font_path', 'carousel_text_font_path' ) as $font_key ) {
@@ -633,20 +675,21 @@ final class Plugin {
 			120
 		);
 
-		foreach ( array( 'frame', 'badge', 'title' ) as $shadow_prefix ) {
-			$settings[ $shadow_prefix . '_shadow_enabled' ] = ! empty( $input[ $shadow_prefix . '_shadow_enabled' ] );
+		foreach ( array( 'frame', 'badge', 'title', 'carousel' ) as $shadow_prefix ) {
+			$fallback_prefix = 'carousel' === $shadow_prefix ? 'title' : $shadow_prefix;
+			$settings[ $shadow_prefix . '_shadow_enabled' ] = isset( $input[ $shadow_prefix . '_shadow_enabled' ] ) ? ! empty( $input[ $shadow_prefix . '_shadow_enabled' ] ) : ! empty( $input[ $fallback_prefix . '_shadow_enabled' ] );
 			$settings[ $shadow_prefix . '_shadow_opacity' ] = $this->sanitize_ranged_absint(
-				$input[ $shadow_prefix . '_shadow_opacity' ] ?? $defaults[ $shadow_prefix . '_shadow_opacity' ],
+				$input[ $shadow_prefix . '_shadow_opacity' ] ?? $input[ $fallback_prefix . '_shadow_opacity' ] ?? $defaults[ $shadow_prefix . '_shadow_opacity' ],
 				0,
 				100
 			);
 			$settings[ $shadow_prefix . '_shadow_offset' ]  = $this->sanitize_ranged_absint(
-				$input[ $shadow_prefix . '_shadow_offset' ] ?? $defaults[ $shadow_prefix . '_shadow_offset' ],
+				$input[ $shadow_prefix . '_shadow_offset' ] ?? $input[ $fallback_prefix . '_shadow_offset' ] ?? $defaults[ $shadow_prefix . '_shadow_offset' ],
 				0,
 				80
 			);
 			$settings[ $shadow_prefix . '_shadow_blur' ]    = $this->sanitize_ranged_absint(
-				$input[ $shadow_prefix . '_shadow_blur' ] ?? $defaults[ $shadow_prefix . '_shadow_blur' ],
+				$input[ $shadow_prefix . '_shadow_blur' ] ?? $input[ $fallback_prefix . '_shadow_blur' ] ?? $defaults[ $shadow_prefix . '_shadow_blur' ],
 				0,
 				80
 			);
@@ -1262,7 +1305,8 @@ final class Plugin {
 		$this->draw_text( $image, $meta_text, $content_left + 14, $meta_top + $meta_height - 11, $meta_size, $text_color, $badge_font_path );
 
 		if ( '' !== trim( $custom_title ) ) {
-			$this->draw_markup_text( $image, $custom_title, $content_left, $title_top, $content_width, $title_area_height, $settings, $text_color );
+			$carousel_text_color = $this->allocate_hex_color( $image, $settings['carousel_text_color'] ?: $settings['text_color'] );
+			$this->draw_markup_text( $image, $custom_title, $content_left, $title_top, $content_width, $title_area_height, $settings, $carousel_text_color );
 			return $image;
 		}
 
@@ -1295,7 +1339,7 @@ final class Plugin {
 			$lines[ $last_index ] = $this->fit_text_to_width( $last_line, $font_path, $title_size, $content_width );
 		}
 
-		$title_y = max( $title_top, $title_bottom - ( count( $lines ) * $line_height ) );
+		$title_y = $this->get_aligned_block_y( $title_top, $title_area_height, count( $lines ) * $line_height, $settings['title_vertical_alignment'] ?? 'bottom' );
 		$title_shadow_color = ! empty( $settings['title_shadow_enabled'] ) ? $this->allocate_hex_color_alpha( $image, $settings['title_shadow_color'], $this->opacity_to_gd_alpha( absint( $settings['title_shadow_opacity'] ) ) ) : 0;
 		foreach ( $lines as $index => $line ) {
 			$baseline = $title_y + ( $index * $line_height ) + $this->get_text_height( $font_path, $title_size );
@@ -2963,13 +3007,17 @@ final class Plugin {
 		$body_font    = $this->get_font_path( 'carousel_text_font_path' );
 		$heading_size = absint( $settings['carousel_heading_font_size'] ) ?: max( 24, (int) round( imagesx( $image ) * 0.052 ) );
 		$body_size    = absint( $settings['carousel_text_font_size'] ) ?: max( 18, (int) round( imagesx( $image ) * 0.032 ) );
-		$cursor_y     = $y;
 		$bottom       = $y + $max_height;
+		$entries      = array();
+		$total_height = 0;
 
-		foreach ( preg_split( "/\r\n|\n|\r/", trim( $text ) ) ?: array() as $raw_line ) {
-			$line = trim( wp_strip_all_tags( $raw_line ) );
+		foreach ( preg_split( "/\r\n|\n|\r/", $text ) ?: array() as $raw_line ) {
+			$stripped = wp_strip_all_tags( $raw_line );
+			$line     = trim( $stripped );
 			if ( '' === $line ) {
-				$cursor_y += max( 8, (int) round( $body_size * 0.45 ) );
+				$blank_height = max( 8, (int) round( $body_size * 0.45 ) );
+				$entries[]    = array( 'text' => '', 'height' => $blank_height );
+				$total_height += $blank_height;
 				continue;
 			}
 
@@ -2980,17 +3028,47 @@ final class Plugin {
 			$font       = $is_heading ? $heading_font : $body_font;
 			$size       = $is_heading ? $heading_size : $body_size;
 			$line_gap   = max( 5, (int) round( $size * ( $is_heading ? 0.26 : 0.34 ) ) );
+			$line_height = $this->get_text_height( $font, $size ) + $line_gap;
 
 			foreach ( $this->wrap_text( $draw_text, $font, $size, $max_width ) as $wrapped_line ) {
-				$line_height = $this->get_text_height( $font, $size ) + $line_gap;
-				if ( $cursor_y + $line_height > $bottom ) {
-					return;
+				if ( $total_height + $line_height > $max_height ) {
+					break 2;
 				}
-				$baseline = $cursor_y + $this->get_text_height( $font, $size );
-				$this->draw_text( $image, $wrapped_line, $x, $baseline, $size, $color, $font );
-				$cursor_y += $line_height;
+				$entries[] = array( 'text' => $wrapped_line, 'font' => $font, 'size' => $size, 'height' => $line_height );
+				$total_height += $line_height;
 			}
 		}
+
+		$cursor_y     = $this->get_aligned_block_y( $y, $max_height, $total_height, $settings['carousel_vertical_alignment'] ?? 'bottom' );
+		$shadow_color = ! empty( $settings['carousel_shadow_enabled'] ) ? $this->allocate_hex_color_alpha( $image, $settings['carousel_shadow_color'] ?: $settings['title_shadow_color'], $this->opacity_to_gd_alpha( absint( $settings['carousel_shadow_opacity'] ) ) ) : 0;
+		foreach ( $entries as $entry ) {
+			if ( '' !== $entry['text'] ) {
+				$baseline = $cursor_y + $this->get_text_height( $entry['font'], $entry['size'] );
+				if ( ! empty( $settings['carousel_shadow_enabled'] ) ) {
+					$this->draw_text_shadow( $image, $entry['text'], $x, $baseline, $entry['size'], $shadow_color, $entry['font'], absint( $settings['carousel_shadow_offset'] ), absint( $settings['carousel_shadow_blur'] ) );
+				}
+				$this->draw_text( $image, $entry['text'], $x, $baseline, $entry['size'], $color, $entry['font'] );
+			}
+			$cursor_y += $entry['height'];
+			if ( $cursor_y > $bottom ) {
+				return;
+			}
+		}
+	}
+
+	/**
+	 * Get the top coordinate for a vertically aligned text block.
+	 */
+	private function get_aligned_block_y( int $top, int $available_height, int $block_height, string $alignment ): int {
+		$block_height = max( 0, $block_height );
+		if ( 'top' === $alignment ) {
+			return $top;
+		}
+		if ( 'middle' === $alignment ) {
+			return $top + max( 0, (int) floor( ( $available_height - $block_height ) / 2 ) );
+		}
+
+		return $top + max( 0, $available_height - $block_height );
 	}
 
 	/**
@@ -3205,6 +3283,14 @@ final class Plugin {
 			$settings['overlay_color'] = $settings['gradient_color'];
 		}
 
+		foreach ( array( 'enabled', 'color', 'opacity', 'offset', 'blur' ) as $shadow_part ) {
+			$carousel_key = 'carousel_shadow_' . $shadow_part;
+			$title_key    = 'title_shadow_' . $shadow_part;
+			if ( ! array_key_exists( $carousel_key, $settings ) && array_key_exists( $title_key, $settings ) ) {
+				$settings[ $carousel_key ] = $settings[ $title_key ];
+			}
+		}
+
 		$settings = wp_parse_args( $settings, $this->get_default_settings() );
 		$settings['gradient_direction'] = $this->sanitize_choice(
 			$settings['gradient_direction'],
@@ -3260,6 +3346,7 @@ final class Plugin {
 			'auto_generate_enabled'     => true,
 			'date_display_enabled'     => false,
 			'text_color'                => '#ffffff',
+			'carousel_text_color'       => '',
 			'accent_color'              => '#ffffff',
 			'overlay_color'             => '#000000',
 			'overlay_opacity'           => 100,
@@ -3288,6 +3375,8 @@ final class Plugin {
 			'url_font_size'             => 0,
 			'carousel_heading_font_size'=> 0,
 			'carousel_text_font_size'   => 0,
+			'title_vertical_alignment'  => 'bottom',
+			'carousel_vertical_alignment' => 'bottom',
 			'frame_shadow_enabled'      => false,
 			'frame_shadow_color'        => '#000000',
 			'frame_shadow_opacity'      => 35,
@@ -3303,6 +3392,11 @@ final class Plugin {
 			'title_shadow_opacity'      => 50,
 			'title_shadow_offset'       => 4,
 			'title_shadow_blur'         => 6,
+			'carousel_shadow_enabled'   => false,
+			'carousel_shadow_color'     => '#000000',
+			'carousel_shadow_opacity'   => 50,
+			'carousel_shadow_offset'    => 4,
+			'carousel_shadow_blur'      => 6,
 			'border_thickness'          => 2,
 			'border_padding'            => 20,
 			'border_radius'             => 15,

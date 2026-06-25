@@ -106,7 +106,7 @@
 
 	function sanitizeCarouselSlides(slides) {
 		return (slides || []).map(function (slide) {
-			return { text: String((slide && slide.text) || '').slice(0, 1200), image_id: parseInt((slide && slide.image_id) || 0, 10) || 0 };
+			return { text: String((slide && slide.text) || '').slice(0, 1200), badge: limitBadgeText((slide && slide.badge) || ''), image_id: parseInt((slide && slide.image_id) || 0, 10) || 0 };
 		}).slice(0, 10);
 	}
 
@@ -185,7 +185,7 @@
 			}
 
 			function addCarouselSlide() {
-				syncCarouselSlides(carouselSlides.concat([{ text: '', image_id: 0 }]));
+				syncCarouselSlides(carouselSlides.concat([{ text: '', badge: '', image_id: 0 }]));
 			}
 
 			function toggleSource(sourceKey, checked) {
@@ -239,6 +239,13 @@
 								help: 'Markdown formatting is accepted and converted for generated artwork.',
 								onChange: function (value) { updateCarouselSlide(index, 'text', value); },
 								value: slide.text || ''
+							}),
+							el(TextControl, {
+								label: 'Slide ' + (index + 2) + ' badge text',
+								help: 'Optional badge for this carousel slide; leave blank to reuse the main badge subtitle.',
+								maxLength: parseInt(config.maxBadgeLength || 120, 10),
+								onChange: function (value) { updateCarouselSlide(index, 'badge', value); },
+								value: slide.badge || ''
 							}),
 							el(SelectControl, {
 								label: 'Background image',

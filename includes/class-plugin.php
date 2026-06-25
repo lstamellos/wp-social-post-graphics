@@ -205,6 +205,9 @@ final class Plugin {
 									'text'     => array(
 										'type' => 'string',
 									),
+									'badge'    => array(
+										'type' => 'string',
+									),
 									'image_id' => array(
 										'type' => 'integer',
 									),
@@ -406,6 +409,28 @@ final class Plugin {
 							<p class="description"><?php esc_html_e( 'Set to 0 to auto-size the URL badge text for each generated format.', 'wp-social-post-graphics' ); ?></p>
 						</td>
 					</tr>
+					<tr>
+						<th scope="row"><label for="wpspg_carousel_heading_font_path"><?php esc_html_e( 'Carousel heading font file path', 'wp-social-post-graphics' ); ?></label></th>
+						<td>
+							<input type="text" id="wpspg_carousel_heading_font_path" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[carousel_heading_font_path]" value="<?php echo esc_attr( $settings['carousel_heading_font_path'] ); ?>" class="large-text" />
+							<p class="description"><?php esc_html_e( 'Optional font used for Markdown headings in carousel slide text.', 'wp-social-post-graphics' ); ?></p>
+							<p>
+								<label for="wpspg_carousel_heading_font_size"><?php esc_html_e( 'Carousel heading font size', 'wp-social-post-graphics' ); ?></label>
+								<input type="number" id="wpspg_carousel_heading_font_size" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[carousel_heading_font_size]" min="0" max="180" value="<?php echo esc_attr( (string) $settings['carousel_heading_font_size'] ); ?>" /> px
+							</p>
+						</td>
+					</tr>
+					<tr>
+						<th scope="row"><label for="wpspg_carousel_text_font_path"><?php esc_html_e( 'Carousel body text font file path', 'wp-social-post-graphics' ); ?></label></th>
+						<td>
+							<input type="text" id="wpspg_carousel_text_font_path" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[carousel_text_font_path]" value="<?php echo esc_attr( $settings['carousel_text_font_path'] ); ?>" class="large-text" />
+							<p class="description"><?php esc_html_e( 'Optional font used for paragraphs, lists, and other formatted carousel slide text.', 'wp-social-post-graphics' ); ?></p>
+							<p>
+								<label for="wpspg_carousel_text_font_size"><?php esc_html_e( 'Carousel body text font size', 'wp-social-post-graphics' ); ?></label>
+								<input type="number" id="wpspg_carousel_text_font_size" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[carousel_text_font_size]" min="0" max="120" value="<?php echo esc_attr( (string) $settings['carousel_text_font_size'] ); ?>" /> px
+							</p>
+						</td>
+					</tr>
 					<?php $this->render_settings_section_row( __( 'Frame and shadows', 'wp-social-post-graphics' ), __( 'Adjust the inset frame, outlines, and optional shadows used to add depth.', 'wp-social-post-graphics' ) ); ?>
 					<tr>
 						<th scope="row"><label for="wpspg_frame_outline_width"><?php esc_html_e( 'Frame outline width', 'wp-social-post-graphics' ); ?></label></th>
@@ -576,7 +601,7 @@ final class Plugin {
 
 		$settings['logo_attachment_id'] = $this->sanitize_logo_attachment_id( $input['logo_attachment_id'] ?? $defaults['logo_attachment_id'] );
 
-		foreach ( array( 'custom_font_path', 'badge_font_path', 'url_font_path' ) as $font_key ) {
+		foreach ( array( 'custom_font_path', 'badge_font_path', 'url_font_path', 'carousel_heading_font_path', 'carousel_text_font_path' ) as $font_key ) {
 			if ( isset( $input[ $font_key ] ) && is_scalar( $input[ $font_key ] ) ) {
 				$settings[ $font_key ] = $this->sanitize_custom_font_path( wp_unslash( $input[ $font_key ] ) );
 			}
@@ -596,6 +621,16 @@ final class Plugin {
 			$input['url_font_size'] ?? $defaults['url_font_size'],
 			0,
 			96
+		);
+		$settings['carousel_heading_font_size'] = $this->sanitize_ranged_absint(
+			$input['carousel_heading_font_size'] ?? $defaults['carousel_heading_font_size'],
+			0,
+			180
+		);
+		$settings['carousel_text_font_size']    = $this->sanitize_ranged_absint(
+			$input['carousel_text_font_size'] ?? $defaults['carousel_text_font_size'],
+			0,
+			120
 		);
 
 		foreach ( array( 'frame', 'badge', 'title' ) as $shadow_prefix ) {
@@ -1083,7 +1118,7 @@ final class Plugin {
 				$filename      = sanitize_file_name( 'wpspg-' . $post_id . '-' . $generated_key . '-' . $dimension['width'] . 'x' . $dimension['height'] . '.jpg' );
 				$file_path     = trailingslashit( $directory ) . $filename;
 
-				$image = $this->compose_social_image( $item['image'], $post, $dimension, $settings, $logo, $item['text'] );
+				$image = $this->compose_social_image( $item['image'], $post, $dimension, $settings, $logo, $item['text'], $item['badge'] ?? '' );
 				if ( ! $image ) {
 					$result['errors'][] = sprintf(
 						/* translators: %s: dimension label */
@@ -1142,7 +1177,7 @@ final class Plugin {
 	 * @param resource|null        $logo         Logo image resource.
 	 * @return resource|null
 	 */
-	private function compose_social_image( $source_image, WP_Post $post, array $dimension, array $settings, $logo, string $custom_title = '' ) {
+	private function compose_social_image( $source_image, WP_Post $post, array $dimension, array $settings, $logo, string $custom_title = '', string $custom_badge = '' ) {
 		$width  = absint( $dimension['width'] );
 		$height = absint( $dimension['height'] );
 		$image  = imagecreatetruecolor( $width, $height );
@@ -1199,7 +1234,8 @@ final class Plugin {
 		$content_width       = max( 1, $content_right - $content_left );
 		$meta_top            = $frame_top + $inner_padding;
 		$meta_size           = absint( $settings['badge_font_size'] ) ?: max( 14, (int) round( $width * 0.018 ) );
-		$meta_text           = $this->fit_text_to_width( $this->get_post_meta_label( $post ), $badge_font_path, $meta_size, $content_width - 28 );
+		$meta_source         = '' !== trim( $custom_badge ) ? $custom_badge : $this->get_post_meta_label( $post );
+		$meta_text           = $this->fit_text_to_width( $this->decode_text_for_image( $meta_source ), $badge_font_path, $meta_size, $content_width - 28 );
 		$meta_box            = $this->measure_text_box( $meta_text, $badge_font_path, $meta_size );
 		$meta_width          = min( $content_width, $meta_box['width'] + 28 );
 		$meta_height         = $meta_box['height'] + 16;
@@ -1225,7 +1261,12 @@ final class Plugin {
 		}
 		$this->draw_text( $image, $meta_text, $content_left + 14, $meta_top + $meta_height - 11, $meta_size, $text_color, $badge_font_path );
 
-		$title          = $this->decode_text_for_image( trim( '' !== $custom_title ? $this->markdown_to_plain_text( $custom_title ) : get_the_title( $post ) ) );
+		if ( '' !== trim( $custom_title ) ) {
+			$this->draw_markup_text( $image, $custom_title, $content_left, $title_top, $content_width, $title_area_height, $settings, $text_color );
+			return $image;
+		}
+
+		$title          = $this->decode_text_for_image( trim( get_the_title( $post ) ) );
 		$title          = '' === $title ? esc_html__( 'Untitled', 'wp-social-post-graphics' ) : $title;
 		$title_size     = absint( $settings['title_font_size'] ) ?: max( 24, (int) round( $width * 0.056 ) );
 		$min_title_size = max( 18, (int) round( min( $width, $height ) * 0.035 ) );
@@ -2826,13 +2867,15 @@ final class Plugin {
 			}
 
 			$text     = wp_kses_post( (string) ( $slide['text'] ?? '' ) );
+			$badge    = $this->sanitize_limited_text( (string) ( $slide['badge'] ?? '' ), 120 );
 			$image_id = absint( $slide['image_id'] ?? 0 );
-			if ( '' === trim( wp_strip_all_tags( $text ) ) && ! $image_id ) {
+			if ( '' === trim( wp_strip_all_tags( $text ) ) && '' === $badge && ! $image_id ) {
 				continue;
 			}
 
 			$slides[] = array(
 				'text'     => $text,
+				'badge'    => $badge,
 				'image_id' => $image_id,
 			);
 		}
@@ -2894,12 +2937,60 @@ final class Plugin {
 				'suffix'  => '-carousel-' . ( $index + 2 ),
 				'label'   => sprintf( __( 'Carousel slide %d', 'wp-social-post-graphics' ), $index + 2 ),
 				'text'    => (string) $slide['text'],
+				'badge'   => (string) ( $slide['badge'] ?? '' ),
 				'image'   => $image,
 				'destroy' => $destroy,
 			);
 		}
 
 		return $items;
+	}
+
+	/**
+	 * Draw carousel text with lightweight Markdown-aware typography.
+	 *
+	 * @param resource             $image Image resource.
+	 * @param string               $text Markdown-ish slide text.
+	 * @param int                  $x Left coordinate.
+	 * @param int                  $y Top coordinate.
+	 * @param int                  $max_width Text area width.
+	 * @param int                  $max_height Text area height.
+	 * @param array<string, mixed> $settings Plugin settings.
+	 * @param int                  $color Text color.
+	 */
+	private function draw_markup_text( $image, string $text, int $x, int $y, int $max_width, int $max_height, array $settings, int $color ): void {
+		$heading_font = $this->get_font_path( 'carousel_heading_font_path' );
+		$body_font    = $this->get_font_path( 'carousel_text_font_path' );
+		$heading_size = absint( $settings['carousel_heading_font_size'] ) ?: max( 24, (int) round( imagesx( $image ) * 0.052 ) );
+		$body_size    = absint( $settings['carousel_text_font_size'] ) ?: max( 18, (int) round( imagesx( $image ) * 0.032 ) );
+		$cursor_y     = $y;
+		$bottom       = $y + $max_height;
+
+		foreach ( preg_split( "/\r\n|\n|\r/", trim( $text ) ) ?: array() as $raw_line ) {
+			$line = trim( wp_strip_all_tags( $raw_line ) );
+			if ( '' === $line ) {
+				$cursor_y += max( 8, (int) round( $body_size * 0.45 ) );
+				continue;
+			}
+
+			$is_heading = (bool) preg_match( '/^#{1,6}\s+(.+)$/', $line, $matches );
+			$is_list    = (bool) preg_match( '/^([-*+]|\d+[.)])\s+(.+)$/', $line, $list_matches );
+			$draw_text  = $is_heading ? $matches[1] : ( $is_list ? '• ' . $list_matches[2] : $line );
+			$draw_text  = $this->decode_text_for_image( $this->markdown_to_plain_text( $draw_text ) );
+			$font       = $is_heading ? $heading_font : $body_font;
+			$size       = $is_heading ? $heading_size : $body_size;
+			$line_gap   = max( 5, (int) round( $size * ( $is_heading ? 0.26 : 0.34 ) ) );
+
+			foreach ( $this->wrap_text( $draw_text, $font, $size, $max_width ) as $wrapped_line ) {
+				$line_height = $this->get_text_height( $font, $size ) + $line_gap;
+				if ( $cursor_y + $line_height > $bottom ) {
+					return;
+				}
+				$baseline = $cursor_y + $this->get_text_height( $font, $size );
+				$this->draw_text( $image, $wrapped_line, $x, $baseline, $size, $color, $font );
+				$cursor_y += $line_height;
+			}
+		}
 	}
 
 	/**
@@ -3190,9 +3281,13 @@ final class Plugin {
 			'custom_font_path'          => '',
 			'badge_font_path'           => '',
 			'url_font_path'             => '',
+			'carousel_heading_font_path'=> '',
+			'carousel_text_font_path'   => '',
 			'title_font_size'           => 0,
 			'badge_font_size'           => 0,
 			'url_font_size'             => 0,
+			'carousel_heading_font_size'=> 0,
+			'carousel_text_font_size'   => 0,
 			'frame_shadow_enabled'      => false,
 			'frame_shadow_color'        => '#000000',
 			'frame_shadow_opacity'      => 35,

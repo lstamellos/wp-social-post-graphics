@@ -118,7 +118,7 @@
 		var CheckboxControl;
 		var Button;
 		var TextareaControl;
-		var SelectControl;
+		var slideMediaFrame;
 		var registered = false;
 
 		if (!config.generateUrl || !window.wp || !window.wp.plugins || !window.wp.plugins.registerPlugin || !window.wp.element || !window.wp.editPost || !window.wp.editPost.PluginDocumentSettingPanel || !window.wp.components) {
@@ -136,7 +136,6 @@
 		CheckboxControl = window.wp.components.CheckboxControl;
 		Button = window.wp.components.Button;
 		TextareaControl = window.wp.components.TextareaControl;
-		SelectControl = window.wp.components.SelectControl;
 
 		function SocialPostGraphicsPanel() {
 			var badgeState = useState(limitBadgeText(config.badgeText || ''));
@@ -169,11 +168,11 @@
 			}
 
 			function syncCarouselSlides(nextSlides) {
-				nextSlides = sanitizeCarouselSlides(nextSlides);
+				var sanitizedSlides = sanitizeCarouselSlides(nextSlides);
 				setCarouselSlides(nextSlides);
 				if (window.wp && window.wp.data && config.carouselMetaKey) {
 					var meta = {};
-					meta[config.carouselMetaKey] = nextSlides;
+					meta[config.carouselMetaKey] = sanitizedSlides;
 					window.wp.data.dispatch('core/editor').editPost({ meta: meta });
 				}
 			}
@@ -184,8 +183,76 @@
 				syncCarouselSlides(next);
 			}
 
+			function getCarouselSlideImage(slide) {
+				var selectedId = parseInt((slide && slide.image_id) || 0, 10) || 0;
+				var selectedImage;
+
+				if (!selectedId) {
+					return null;
+				}
+
+				if (slide && slide.image_url) {
+					return { id: selectedId, label: slide.image_label || ('Image #' + selectedId), url: slide.image_url };
+				}
+
+				selectedImage = (config.postImages || []).filter(function (image) { return parseInt(image.id || 0, 10) === selectedId; })[0];
+				return selectedImage || { id: selectedId, label: 'Image #' + selectedId, url: '' };
+			}
+
+			function getAttachmentPreviewUrl(attachment) {
+				var sizes = (attachment && attachment.sizes) || {};
+
+				if (sizes.medium && sizes.medium.url) {
+					return sizes.medium.url;
+				}
+
+				if (sizes.thumbnail && sizes.thumbnail.url) {
+					return sizes.thumbnail.url;
+				}
+
+				return (attachment && (attachment.url || (sizes.full && sizes.full.url))) || '';
+			}
+
+			function chooseCarouselSlideImage(index) {
+				if (!window.wp || !window.wp.media || typeof window.wp.media !== 'function') {
+					return;
+				}
+
+				slideMediaFrame = window.wp.media({
+					button: { text: config.useSlideImageText || 'Use this background image' },
+					library: { type: 'image' },
+					multiple: false,
+					title: config.chooseSlideImageText || 'Choose or upload background image'
+				});
+
+				slideMediaFrame.on('select', function () {
+					var attachment = slideMediaFrame.state().get('selection').first();
+					var attachmentData = attachment ? attachment.toJSON() : null;
+					var next = carouselSlides.map(function (slide) { return Object.assign({}, slide); });
+
+					if (!attachmentData) {
+						return;
+					}
+
+					next[index].image_id = parseInt(attachmentData.id || 0, 10) || 0;
+					next[index].image_url = getAttachmentPreviewUrl(attachmentData);
+					next[index].image_label = attachmentData.title || attachmentData.filename || ('Image #' + next[index].image_id);
+					syncCarouselSlides(next);
+				});
+
+				slideMediaFrame.open();
+			}
+
 			function addCarouselSlide() {
 				syncCarouselSlides(carouselSlides.concat([{ text: '', badge: '', image_id: 0 }]));
+			}
+
+			function removeCarouselSlideImage(index) {
+				var next = carouselSlides.map(function (slide) { return Object.assign({}, slide); });
+				next[index].image_id = 0;
+				delete next[index].image_url;
+				delete next[index].image_label;
+				syncCarouselSlides(next);
 			}
 
 			function toggleSource(sourceKey, checked) {
@@ -231,8 +298,10 @@
 				})),
 				el('div', { className: 'wpspg-editor-carousel' },
 					el('p', { className: 'wpspg-editor-section-title' }, 'Carousel slides'),
-					el('p', { className: 'wpspg-editor-help' }, 'Add optional extra graphics. Text accepts Markdown; choose an attached image or leave blank to reuse the featured image.'),
+					el('p', { className: 'wpspg-editor-help' }, 'Add optional extra graphics. Text accepts Markdown; choose or upload a background image for each slide, or leave blank to reuse the featured image.'),
 					carouselSlides.map(function (slide, index) {
+						var slideImage = getCarouselSlideImage(slide);
+
 						return el('div', { className: 'wpspg-editor-carousel-slide', key: index },
 							el(TextareaControl, {
 								label: 'Slide ' + (index + 2) + ' text',
@@ -247,12 +316,15 @@
 								onChange: function (value) { updateCarouselSlide(index, 'badge', value); },
 								value: slide.badge || ''
 							}),
-							el(SelectControl, {
-								label: 'Background image',
-								onChange: function (value) { updateCarouselSlide(index, 'image_id', parseInt(value, 10) || 0); },
-								options: [{ label: 'Use default post image', value: 0 }].concat((config.postImages || []).map(function (image) { return { label: image.label, value: image.id }; })),
-								value: slide.image_id || 0
-							})
+							el('div', { className: 'wpspg-editor-slide-background' },
+								el('span', { className: 'wpspg-editor-slide-background-label' }, 'Background image'),
+								slideImage && slideImage.url ? el('img', { alt: '', className: 'wpspg-editor-slide-background-preview', src: slideImage.url }) : null,
+								el('span', { className: 'wpspg-editor-slide-background-name' }, slideImage ? slideImage.label : 'Default post image'),
+								el('div', { className: 'wpspg-editor-slide-background-actions' },
+									el(Button, { isSecondary: true, onClick: function () { chooseCarouselSlideImage(index); } }, config.chooseSlideImageText || 'Choose or upload background image'),
+									slideImage ? el(Button, { isLink: true, isDestructive: true, onClick: function () { removeCarouselSlideImage(index); } }, config.removeSlideImageText || 'Use default post image') : null
+								)
+							)
 						);
 					}),
 					el(Button, { icon: 'plus', isSecondary: true, onClick: addCarouselSlide }, 'Add carousel graphic')

@@ -836,10 +836,11 @@ final class Plugin {
 
 		$post_id = $this->get_request_absint( $_GET['post'] ?? 0 );
 		$has_generated_graphics = $post_id && $this->get_generated_attachment_ids( $post_id );
+		wp_enqueue_media();
 		wp_enqueue_script(
 			'wpspg-admin',
 			WPSPG_URL . 'assets/js/admin.js',
-			array( 'wp-components', 'wp-data', 'wp-edit-post', 'wp-element', 'wp-i18n', 'wp-plugins' ),
+			array( 'media-editor', 'media-views', 'wp-components', 'wp-data', 'wp-edit-post', 'wp-element', 'wp-i18n', 'wp-plugins' ),
 			$this->get_asset_version( 'assets/js/admin.js' ),
 			true
 		);
@@ -847,24 +848,27 @@ final class Plugin {
 			'wpspg-admin',
 			'WPSPG',
 			array(
-				'badgeMetaKey'      => self::CATEGORY_BADGE_META,
-				'dimensionsMetaKey' => self::POST_DIMENSIONS_META,
-				'carouselMetaKey'   => self::CAROUSEL_SLIDES_META,
-				'badgeSources'      => $post_id ? $this->get_badge_source_values( $post_id ) : array(),
-				'dimensionOptions'  => $this->get_dimension_options_for_editor(),
-				'dimensions'        => $post_id ? $this->get_post_dimensions( $post_id ) : array_keys( self::DIMENSIONS ),
-				'badgeText'         => $post_id ? $this->get_category_badge_override( $post_id ) : '',
-				'carouselSlides'    => $post_id ? $this->get_carousel_slides( $post_id ) : array(),
-				'postImages'         => $post_id ? $this->get_post_image_options( $post_id ) : array(),
-				'badgeTextLabel'    => esc_html__( 'Badge subtitle', 'wp-social-post-graphics' ),
-				'buttonText'       => esc_html__( 'Generate social graphics', 'wp-social-post-graphics' ),
-				'generateUrl'      => $post_id ? $this->get_generate_url( $post_id ) : '',
-				'hasGenerated'     => (bool) $has_generated_graphics,
-				'maxBadgeLength'  => 120,
-				'panelTitle'       => esc_html__( 'Social Post Graphics', 'wp-social-post-graphics' ),
-				'postId'           => $post_id,
-				'viewButtonText'   => esc_html__( 'View social post graphics', 'wp-social-post-graphics' ),
-				'viewUrl'          => $post_id ? $this->get_media_library_url( $post_id ) : '',
+				'badgeMetaKey'         => self::CATEGORY_BADGE_META,
+				'dimensionsMetaKey'    => self::POST_DIMENSIONS_META,
+				'carouselMetaKey'      => self::CAROUSEL_SLIDES_META,
+				'badgeSources'         => $post_id ? $this->get_badge_source_values( $post_id ) : array(),
+				'dimensionOptions'     => $this->get_dimension_options_for_editor(),
+				'dimensions'           => $post_id ? $this->get_post_dimensions( $post_id ) : array_keys( self::DIMENSIONS ),
+				'badgeText'            => $post_id ? $this->get_category_badge_override( $post_id ) : '',
+				'carouselSlides'       => $post_id ? $this->get_carousel_slides( $post_id ) : array(),
+				'postImages'           => $post_id ? $this->get_post_image_options( $post_id ) : array(),
+				'badgeTextLabel'       => esc_html__( 'Badge subtitle', 'wp-social-post-graphics' ),
+				'buttonText'           => esc_html__( 'Generate social graphics', 'wp-social-post-graphics' ),
+				'generateUrl'          => $post_id ? $this->get_generate_url( $post_id ) : '',
+				'hasGenerated'         => (bool) $has_generated_graphics,
+				'maxBadgeLength'       => 120,
+				'panelTitle'           => esc_html__( 'Social Post Graphics', 'wp-social-post-graphics' ),
+				'postId'               => $post_id,
+				'viewButtonText'       => esc_html__( 'View social post graphics', 'wp-social-post-graphics' ),
+				'viewUrl'              => $post_id ? $this->get_media_library_url( $post_id ) : '',
+				'chooseSlideImageText' => esc_html__( 'Choose or upload background image', 'wp-social-post-graphics' ),
+				'useSlideImageText'    => esc_html__( 'Use this background image', 'wp-social-post-graphics' ),
+				'removeSlideImageText' => esc_html__( 'Use default post image', 'wp-social-post-graphics' ),
 			)
 		);
 	}

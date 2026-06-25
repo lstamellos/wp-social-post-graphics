@@ -104,6 +104,12 @@
 		return button;
 	}
 
+	function sanitizeCarouselSlides(slides) {
+		return (slides || []).map(function (slide) {
+			return { text: String((slide && slide.text) || '').slice(0, 1200), image_id: parseInt((slide && slide.image_id) || 0, 10) || 0 };
+		}).slice(0, 10);
+	}
+
 	function registerBlockEditorSidebarPanel() {
 		var el;
 		var useState;
@@ -111,6 +117,8 @@
 		var TextControl;
 		var CheckboxControl;
 		var Button;
+		var TextareaControl;
+		var SelectControl;
 		var registered = false;
 
 		if (!config.generateUrl || !window.wp || !window.wp.plugins || !window.wp.plugins.registerPlugin || !window.wp.element || !window.wp.editPost || !window.wp.editPost.PluginDocumentSettingPanel || !window.wp.components) {
@@ -127,6 +135,8 @@
 		TextControl = window.wp.components.TextControl;
 		CheckboxControl = window.wp.components.CheckboxControl;
 		Button = window.wp.components.Button;
+		TextareaControl = window.wp.components.TextareaControl;
+		SelectControl = window.wp.components.SelectControl;
 
 		function SocialPostGraphicsPanel() {
 			var badgeState = useState(limitBadgeText(config.badgeText || ''));
@@ -138,6 +148,9 @@
 			var sourceState = useState({});
 			var sources = sourceState[0];
 			var setSources = sourceState[1];
+			var carouselState = useState(sanitizeCarouselSlides(config.carouselSlides || []));
+			var carouselSlides = carouselState[0];
+			var setCarouselSlides = carouselState[1];
 			var generateUrl = urlWithBadgeOptions(config.generateUrl, badgeText, dimensions);
 
 			function onBadgeChange(value) {
@@ -153,6 +166,26 @@
 					meta[config.dimensionsMetaKey] = nextDimensions;
 					window.wp.data.dispatch('core/editor').editPost({ meta: meta });
 				}
+			}
+
+			function syncCarouselSlides(nextSlides) {
+				nextSlides = sanitizeCarouselSlides(nextSlides);
+				setCarouselSlides(nextSlides);
+				if (window.wp && window.wp.data && config.carouselMetaKey) {
+					var meta = {};
+					meta[config.carouselMetaKey] = nextSlides;
+					window.wp.data.dispatch('core/editor').editPost({ meta: meta });
+				}
+			}
+
+			function updateCarouselSlide(index, key, value) {
+				var next = carouselSlides.map(function (slide) { return Object.assign({}, slide); });
+				next[index][key] = value;
+				syncCarouselSlides(next);
+			}
+
+			function addCarouselSlide() {
+				syncCarouselSlides(carouselSlides.concat([{ text: '', image_id: 0 }]));
 			}
 
 			function toggleSource(sourceKey, checked) {
@@ -196,6 +229,27 @@
 						}
 					});
 				})),
+				el('div', { className: 'wpspg-editor-carousel' },
+					el('p', { className: 'wpspg-editor-section-title' }, 'Carousel slides'),
+					el('p', { className: 'wpspg-editor-help' }, 'Add optional extra graphics. Text accepts Markdown; choose an attached image or leave blank to reuse the featured image.'),
+					carouselSlides.map(function (slide, index) {
+						return el('div', { className: 'wpspg-editor-carousel-slide', key: index },
+							el(TextareaControl, {
+								label: 'Slide ' + (index + 2) + ' text',
+								help: 'Markdown formatting is accepted and converted for generated artwork.',
+								onChange: function (value) { updateCarouselSlide(index, 'text', value); },
+								value: slide.text || ''
+							}),
+							el(SelectControl, {
+								label: 'Background image',
+								onChange: function (value) { updateCarouselSlide(index, 'image_id', parseInt(value, 10) || 0); },
+								options: [{ label: 'Use default post image', value: 0 }].concat((config.postImages || []).map(function (image) { return { label: image.label, value: image.id }; })),
+								value: slide.image_id || 0
+							})
+						);
+					}),
+					el(Button, { icon: 'plus', isSecondary: true, onClick: addCarouselSlide }, 'Add carousel graphic')
+				),
 				el('div', { className: 'wpspg-editor-sidebar-actions' },
 					el(Button, {
 						className: 'wpspg-editor-generate-button',

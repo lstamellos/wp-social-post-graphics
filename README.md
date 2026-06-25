@@ -9,9 +9,9 @@ A WordPress plugin for generating branded social media graphics from each post's
 - Overlays the post title, first category, optional per-post publication date, plugin-selected website logo, and configurable site URL text.
 - Draws a configurable graphics frame with thickness, padding, radius, optional outline width/color, solid/dashed/dotted line types, and optional drop shadows for the frame, badge, and title lettering.
 - Automatically generates graphics when posts are first published.
-- Keeps per-post badge/date controls in the editor sidebar, with buttons for generating/regenerating graphics and viewing existing generated graphics.
+- Keeps per-post badge/date controls and optional carousel slide settings in the editor sidebar, with buttons for generating/regenerating graphics and viewing existing generated graphics.
 - Opens a filtered WordPress Media Library view containing the generated graphics.
-- Provides settings for enabled dimensions, the website logo, colors, custom font paths and sizes, image placement, optional date display, custom URL text, frame styling and outline, drop shadows, overlay opacity, badge background and outline, and URL/logo background.
+- Provides settings for enabled dimensions, carousel slides with Markdown-capable text and attached-image backgrounds, the website logo, colors, custom font paths and sizes, image placement, optional date display, custom URL text, frame styling and outline, drop shadows, overlay opacity, badge background and outline, and URL/logo background.
 
 ## Requirements
 

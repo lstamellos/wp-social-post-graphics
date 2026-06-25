@@ -45,6 +45,11 @@ final class Plugin {
 	private const POST_DIMENSIONS_META = '_wpspg_dimensions';
 
 	/**
+	 * Post meta key used to store carousel slide content.
+	 */
+	private const CAROUSEL_SLIDES_META = '_wpspg_carousel_slides';
+
+	/**
 	 * Notice transient prefix.
 	 */
 	private const NOTICE_PREFIX = 'wpspg_notice_';
@@ -179,6 +184,19 @@ final class Plugin {
 					'default'           => array(),
 					'sanitize_callback' => array( $this, 'sanitize_dimensions_meta' ),
 					'show_in_rest'      => array( 'schema' => array( 'type' => 'array', 'items' => array( 'type' => 'string' ) ) ),
+					'single'            => true,
+					'type'              => 'array',
+				)
+			);
+
+			register_post_meta(
+				$post_type,
+				self::CAROUSEL_SLIDES_META,
+				array(
+					'auth_callback'     => $auth_callback,
+					'default'           => array(),
+					'sanitize_callback' => array( $this, 'sanitize_carousel_slides_meta' ),
+					'show_in_rest'      => array( 'schema' => array( 'type' => 'array', 'items' => array( 'type' => 'object' ) ) ),
 					'single'            => true,
 					'type'              => 'array',
 				)
@@ -737,10 +755,13 @@ final class Plugin {
 			array(
 				'badgeMetaKey'      => self::CATEGORY_BADGE_META,
 				'dimensionsMetaKey' => self::POST_DIMENSIONS_META,
+				'carouselMetaKey'   => self::CAROUSEL_SLIDES_META,
 				'badgeSources'      => $post_id ? $this->get_badge_source_values( $post_id ) : array(),
 				'dimensionOptions'  => $this->get_dimension_options_for_editor(),
 				'dimensions'        => $post_id ? $this->get_post_dimensions( $post_id ) : array_keys( self::DIMENSIONS ),
 				'badgeText'         => $post_id ? $this->get_category_badge_override( $post_id ) : '',
+				'carouselSlides'    => $post_id ? $this->get_carousel_slides( $post_id ) : array(),
+				'postImages'         => $post_id ? $this->get_post_image_options( $post_id ) : array(),
 				'badgeTextLabel'    => esc_html__( 'Badge subtitle', 'wp-social-post-graphics' ),
 				'buttonText'       => esc_html__( 'Generate social graphics', 'wp-social-post-graphics' ),
 				'generateUrl'      => $post_id ? $this->get_generate_url( $post_id ) : '',
@@ -1032,16 +1053,21 @@ final class Plugin {
 		$settings = $this->get_settings();
 		$logo     = $this->get_logo_image( absint( $settings['logo_attachment_id'] ) );
 
+		$carousel_slides = $this->get_carousel_slides( $post_id );
+		$render_items     = array_merge( array( array( 'suffix' => '', 'label' => '', 'text' => '', 'image' => $source_image ) ), $this->get_carousel_render_items( $carousel_slides, $source_image ) );
+
 		foreach ( $this->get_post_dimensions( $post_id ) as $dimension_key ) {
 			if ( empty( self::DIMENSIONS[ $dimension_key ] ) ) {
 				continue;
 			}
 
 			$dimension = self::DIMENSIONS[ $dimension_key ];
-			$filename  = sanitize_file_name( 'wpspg-' . $post_id . '-' . $dimension_key . '-' . $dimension['width'] . 'x' . $dimension['height'] . '.jpg' );
-			$file_path = trailingslashit( $directory ) . $filename;
+			foreach ( $render_items as $item ) {
+				$generated_key = $dimension_key . $item['suffix'];
+				$filename  = sanitize_file_name( 'wpspg-' . $post_id . '-' . $generated_key . '-' . $dimension['width'] . 'x' . $dimension['height'] . '.jpg' );
+				$file_path = trailingslashit( $directory ) . $filename;
 
-			$image = $this->compose_social_image( $source_image, $post, $dimension, $settings, $logo );
+				$image = $this->compose_social_image( $item['image'], $post, $dimension, $settings, $logo, $item['text'] );
 			if ( ! $image ) {
 				$result['errors'][] = sprintf(
 					/* translators: %s: dimension label */
@@ -1062,7 +1088,7 @@ final class Plugin {
 			}
 
 			imagedestroy( $image );
-			$attachment_id = $this->create_or_update_attachment( $post_id, $dimension_key, $file_path, $filename, $replace_files );
+			$attachment_id = $this->create_or_update_attachment( $post_id, $generated_key, $file_path, $filename, $replace_files );
 
 			if ( $attachment_id ) {
 				$result['count']++;
@@ -1072,6 +1098,13 @@ final class Plugin {
 					esc_html__( 'Could not add %s graphic to the Media Library.', 'wp-social-post-graphics' ),
 					$dimension['label']
 				);
+			}
+			}
+		}
+
+		foreach ( $render_items as $item ) {
+			if ( ! empty( $item['destroy'] ) ) {
+				imagedestroy( $item['image'] );
 			}
 		}
 
@@ -1093,7 +1126,7 @@ final class Plugin {
 	 * @param resource|null        $logo         Logo image resource.
 	 * @return resource|null
 	 */
-	private function compose_social_image( $source_image, WP_Post $post, array $dimension, array $settings, $logo ) {
+	private function compose_social_image( $source_image, WP_Post $post, array $dimension, array $settings, $logo, string $custom_title = '' ) {
 		$width  = absint( $dimension['width'] );
 		$height = absint( $dimension['height'] );
 		$image  = imagecreatetruecolor( $width, $height );
@@ -1176,7 +1209,7 @@ final class Plugin {
 		}
 		$this->draw_text( $image, $meta_text, $content_left + 14, $meta_top + $meta_height - 11, $meta_size, $text_color, $badge_font_path );
 
-		$title          = $this->decode_text_for_image( trim( get_the_title( $post ) ) );
+		$title          = $this->decode_text_for_image( trim( '' !== $custom_title ? $this->markdown_to_plain_text( $custom_title ) : get_the_title( $post ) ) );
 		$title          = '' === $title ? esc_html__( 'Untitled', 'wp-social-post-graphics' ) : $title;
 		$title_size     = absint( $settings['title_font_size'] ) ?: max( 24, (int) round( $width * 0.056 ) );
 		$min_title_size = max( 18, (int) round( min( $width, $height ) * 0.035 ) );
@@ -1856,7 +1889,7 @@ final class Plugin {
 			array(
 				'guid'           => trailingslashit( $uploads['baseurl'] ) . 'wp-social-post-graphics/' . $post_id . '/' . $filename,
 				'post_mime_type' => $filetype['type'] ?: 'image/jpeg',
-				'post_title'     => sanitize_text_field( get_the_title( $post_id ) . ' - ' . self::DIMENSIONS[ $dimension_key ]['label'] ),
+				'post_title'     => sanitize_text_field( get_the_title( $post_id ) . ' - ' . $this->get_generated_dimension_label( $dimension_key ) ),
 				'post_content'   => '',
 				'post_status'    => 'inherit',
 				'post_parent'    => $post_id,
@@ -1874,6 +1907,20 @@ final class Plugin {
 		update_post_meta( $attachment_id, self::DIMENSION_META, $dimension_key );
 
 		return absint( $attachment_id );
+	}
+
+	/**
+	 * Get a readable label for a generated dimension or carousel slide.
+	 */
+	private function get_generated_dimension_label( string $dimension_key ): string {
+		$base_key = preg_replace( '/-carousel-[0-9]+$/', '', $dimension_key );
+		$label    = isset( self::DIMENSIONS[ $base_key ] ) ? self::DIMENSIONS[ $base_key ]['label'] : $dimension_key;
+
+		if ( preg_match( '/-carousel-([0-9]+)$/', $dimension_key, $matches ) ) {
+			$label .= ' - ' . sprintf( __( 'Carousel slide %d', 'wp-social-post-graphics' ), absint( $matches[1] ) );
+		}
+
+		return (string) $label;
 	}
 
 	/**
@@ -2744,6 +2791,110 @@ final class Plugin {
 		}
 
 		update_post_meta( $post_id, self::CATEGORY_BADGE_META, $text );
+	}
+
+
+	/**
+	 * Sanitize carousel slide settings stored with a post.
+	 *
+	 * @param mixed $value Raw slide settings.
+	 * @return array<int,array{text:string,image_id:int}>
+	 */
+	public function sanitize_carousel_slides_meta( $value ): array {
+		$value  = is_array( $value ) ? $value : array();
+		$slides = array();
+
+		foreach ( $value as $slide ) {
+			if ( ! is_array( $slide ) ) {
+				continue;
+			}
+
+			$text     = wp_kses_post( (string) ( $slide['text'] ?? '' ) );
+			$image_id = absint( $slide['image_id'] ?? 0 );
+			if ( '' === trim( wp_strip_all_tags( $text ) ) && ! $image_id ) {
+				continue;
+			}
+
+			$slides[] = array(
+				'text'     => $text,
+				'image_id' => $image_id,
+			);
+		}
+
+		return array_slice( $slides, 0, 10 );
+	}
+
+	/**
+	 * Get carousel slides configured for a post.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return array<int,array{text:string,image_id:int}>
+	 */
+	private function get_carousel_slides( int $post_id ): array {
+		$stored = get_post_meta( $post_id, self::CAROUSEL_SLIDES_META, true );
+
+		return $this->sanitize_carousel_slides_meta( is_array( $stored ) ? $stored : array() );
+	}
+
+	/**
+	 * Get image options attached to the post for the carousel editor.
+	 */
+	private function get_post_image_options( int $post_id ): array {
+		$ids          = array_filter( array( get_post_thumbnail_id( $post_id ) ) );
+		$attachments  = get_attached_media( 'image', $post_id );
+		foreach ( $attachments as $attachment ) {
+			$ids[] = absint( $attachment->ID );
+		}
+		$ids = array_values( array_unique( array_map( 'absint', $ids ) ) );
+
+		return array_values( array_filter( array_map( function ( int $attachment_id ): array {
+			return array(
+				'id'    => $attachment_id,
+				'label' => get_the_title( $attachment_id ) ?: sprintf( __( 'Image #%d', 'wp-social-post-graphics' ), $attachment_id ),
+				'url'   => wp_get_attachment_image_url( $attachment_id, 'thumbnail' ) ?: '',
+			);
+		}, $ids ) ) );
+	}
+
+	/**
+	 * Build renderable carousel items and load non-featured background images.
+	 */
+	private function get_carousel_render_items( array $slides, $default_image ): array {
+		$items = array();
+		foreach ( $slides as $index => $slide ) {
+			$image   = $default_image;
+			$destroy = false;
+			if ( ! empty( $slide['image_id'] ) ) {
+				$path = get_attached_file( absint( $slide['image_id'] ) );
+				if ( $this->is_readable_image_path( $path ) ) {
+					$loaded = $this->create_image_from_file( $path );
+					if ( $loaded ) {
+						$image   = $loaded;
+						$destroy = true;
+					}
+				}
+			}
+			$items[] = array(
+				'suffix'  => '-carousel-' . ( $index + 2 ),
+				'label'   => sprintf( __( 'Carousel slide %d', 'wp-social-post-graphics' ), $index + 2 ),
+				'text'    => (string) $slide['text'],
+				'image'   => $image,
+				'destroy' => $destroy,
+			);
+		}
+
+		return $items;
+	}
+
+	/**
+	 * Convert a small subset of Markdown formatting to drawable plain text.
+	 */
+	private function markdown_to_plain_text( string $text ): string {
+		$text = wp_strip_all_tags( $text );
+		$text = preg_replace( '/(`|\*\*|__|\*|_|#+\s*)/', '', $text );
+		$text = preg_replace( '/\[([^\]]+)\]\([^\)]+\)/', '$1', (string) $text );
+
+		return trim( (string) $text );
 	}
 
 	/**

@@ -1122,6 +1122,13 @@ final class Plugin {
 			if ( ! empty( $item['destroy'] ) ) {
 				imagedestroy( $item['image'] );
 			}
+			}
+		}
+
+		foreach ( $render_items as $item ) {
+			if ( ! empty( $item['destroy'] ) ) {
+				imagedestroy( $item['image'] );
+			}
 		}
 
 		if ( $logo ) {

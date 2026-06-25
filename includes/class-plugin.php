@@ -196,7 +196,23 @@ final class Plugin {
 					'auth_callback'     => $auth_callback,
 					'default'           => array(),
 					'sanitize_callback' => array( $this, 'sanitize_carousel_slides_meta' ),
-					'show_in_rest'      => array( 'schema' => array( 'type' => 'array', 'items' => array( 'type' => 'object' ) ) ),
+					'show_in_rest'      => array(
+						'schema' => array(
+							'type'  => 'array',
+							'items' => array(
+								'type'                 => 'object',
+								'properties'           => array(
+									'text'     => array(
+										'type' => 'string',
+									),
+									'image_id' => array(
+										'type' => 'integer',
+									),
+								),
+								'additionalProperties' => false,
+							),
+						),
+					),
 					'single'            => true,
 					'type'              => 'array',
 				)
@@ -1064,40 +1080,47 @@ final class Plugin {
 			$dimension = self::DIMENSIONS[ $dimension_key ];
 			foreach ( $render_items as $item ) {
 				$generated_key = $dimension_key . $item['suffix'];
-				$filename  = sanitize_file_name( 'wpspg-' . $post_id . '-' . $generated_key . '-' . $dimension['width'] . 'x' . $dimension['height'] . '.jpg' );
-				$file_path = trailingslashit( $directory ) . $filename;
+				$filename      = sanitize_file_name( 'wpspg-' . $post_id . '-' . $generated_key . '-' . $dimension['width'] . 'x' . $dimension['height'] . '.jpg' );
+				$file_path     = trailingslashit( $directory ) . $filename;
 
 				$image = $this->compose_social_image( $item['image'], $post, $dimension, $settings, $logo, $item['text'] );
-			if ( ! $image ) {
-				$result['errors'][] = sprintf(
-					/* translators: %s: dimension label */
-					esc_html__( 'Could not compose %s graphic.', 'wp-social-post-graphics' ),
-					$dimension['label']
-				);
-				continue;
-			}
+				if ( ! $image ) {
+					$result['errors'][] = sprintf(
+						/* translators: %s: dimension label */
+						esc_html__( 'Could not compose %s graphic.', 'wp-social-post-graphics' ),
+						$dimension['label']
+					);
+					continue;
+				}
 
-			if ( ! imagejpeg( $image, $file_path, 92 ) ) {
-				$result['errors'][] = sprintf(
-					/* translators: %s: dimension label */
-					esc_html__( 'Could not write %s graphic.', 'wp-social-post-graphics' ),
-					$dimension['label']
-				);
+				if ( ! imagejpeg( $image, $file_path, 92 ) ) {
+					$result['errors'][] = sprintf(
+						/* translators: %s: dimension label */
+						esc_html__( 'Could not write %s graphic.', 'wp-social-post-graphics' ),
+						$dimension['label']
+					);
+					imagedestroy( $image );
+					continue;
+				}
+
 				imagedestroy( $image );
-				continue;
+				$attachment_id = $this->create_or_update_attachment( $post_id, $generated_key, $file_path, $filename, $replace_files );
+
+				if ( $attachment_id ) {
+					$result['count']++;
+				} else {
+					$result['errors'][] = sprintf(
+						/* translators: %s: dimension label */
+						esc_html__( 'Could not add %s graphic to the Media Library.', 'wp-social-post-graphics' ),
+						$dimension['label']
+					);
+				}
 			}
+		}
 
-			imagedestroy( $image );
-			$attachment_id = $this->create_or_update_attachment( $post_id, $generated_key, $file_path, $filename, $replace_files );
-
-			if ( $attachment_id ) {
-				$result['count']++;
-			} else {
-				$result['errors'][] = sprintf(
-					/* translators: %s: dimension label */
-					esc_html__( 'Could not add %s graphic to the Media Library.', 'wp-social-post-graphics' ),
-					$dimension['label']
-				);
+		foreach ( $render_items as $item ) {
+			if ( ! empty( $item['destroy'] ) ) {
+				imagedestroy( $item['image'] );
 			}
 			}
 		}

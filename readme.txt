@@ -4,7 +4,7 @@ Tags: social media, images, open graph, posts, sharing
 Requires at least: 6.0
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 1.0.1
+Stable tag: 1.3.0
 License: GPL-3.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -22,7 +22,7 @@ The first release includes:
 * Manual editor buttons for older published posts.
 * A filtered Media Library view containing all generated graphics for the post.
 * Common social dimensions: Open Graph/Facebook/LinkedIn, X/Twitter landscape, square, portrait, stories, and Pinterest pin.
-* Settings for dimensions, carousel slides with Markdown-capable text and attached-image backgrounds, the website logo, colors, custom font paths and sizes, image placement, optional date display, custom URL text, frame styling, drop shadows, overlay opacity, badge background and outline, and URL/logo background.
+* Settings for dimensions, carousel slides with Markdown-capable text and per-slide Media Library background images, the website logo, colors, custom font paths and sizes, image placement, optional date display, custom URL text, frame styling, drop shadows, overlay opacity, badge background and outline, and URL/logo background.
 * Uninstall cleanup for plugin-owned post metadata.
 
 == Installation ==
@@ -47,6 +47,10 @@ The plugin can generate Open Graph/Facebook/LinkedIn landscape, X/Twitter landsc
 The generator uses a configured custom font path when provided, otherwise it attempts to locate a font in the active theme before falling back to a server font.
 
 == Changelog ==
+
+= 1.3.0 =
+* Add per-slide carousel background image selection and uploads through the WordPress Media Library.
+
 
 = 1.0.1 =
 * Clean up the settings screen with clearer option grouping and more accessible dimension checkboxes.

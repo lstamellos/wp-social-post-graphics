@@ -219,3 +219,39 @@
 	margin-bottom: 12px;
 	padding: 10px;
 }
+
+.wpspg-editor-slide-background {
+	border-top: 1px solid #dcdcde;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	margin-top: 10px;
+	padding-top: 10px;
+}
+
+.wpspg-editor-slide-background-label,
+.wpspg-editor-slide-background-name {
+	display: block;
+}
+
+.wpspg-editor-slide-background-label {
+	font-weight: 600;
+}
+
+.wpspg-editor-slide-background-name {
+	color: #646970;
+	font-size: 12px;
+}
+
+.wpspg-editor-slide-background-preview {
+	background: #fff;
+	border: 1px solid #c3c4c7;
+	height: auto;
+	max-width: 100%;
+}
+
+.wpspg-editor-slide-background-actions {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}

@@ -22,7 +22,7 @@ The first release includes:
 * Manual editor buttons for older published posts.
 * A filtered Media Library view containing all generated graphics for the post.
 * Common social dimensions: Open Graph/Facebook/LinkedIn, X/Twitter landscape, square, portrait, stories, and Pinterest pin.
-* Settings for dimensions, the website logo, colors, custom font paths and sizes, image placement, optional date display, custom URL text, frame styling, drop shadows, overlay opacity, badge background and outline, and URL/logo background.
+* Settings for dimensions, carousel slides with Markdown-capable text and attached-image backgrounds, the website logo, colors, custom font paths and sizes, image placement, optional date display, custom URL text, frame styling, drop shadows, overlay opacity, badge background and outline, and URL/logo background.
 * Uninstall cleanup for plugin-owned post metadata.
 
 == Installation ==

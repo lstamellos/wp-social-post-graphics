@@ -194,3 +194,28 @@
 	opacity: 0.6;
 	pointer-events: none;
 }
+
+.wpspg-editor-carousel {
+	border-top: 1px solid #dcdcde;
+	margin-top: 16px;
+	padding-top: 14px;
+}
+
+.wpspg-editor-section-title {
+	font-weight: 600;
+	margin-bottom: 4px;
+}
+
+.wpspg-editor-help {
+	color: #646970;
+	font-size: 12px;
+	margin-top: 0;
+}
+
+.wpspg-editor-carousel-slide {
+	background: #f6f7f7;
+	border: 1px solid #dcdcde;
+	border-radius: 3px;
+	margin-bottom: 12px;
+	padding: 10px;
+}

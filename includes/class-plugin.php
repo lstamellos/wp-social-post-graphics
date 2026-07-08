@@ -142,6 +142,7 @@ final class Plugin {
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_admin_assets' ) );
 		add_action( 'admin_post_wpspg_generate', array( $this, 'handle_generate_request' ) );
 		add_action( 'wp_ajax_wpspg_save_logo', array( $this, 'handle_save_logo_request' ) );
+		add_action( 'wp_ajax_wpspg_generate', array( $this, 'handle_ajax_generate_request' ) );
 		add_action( 'save_post', array( $this, 'save_article_badge_options' ) );
 		add_action( 'transition_post_status', array( $this, 'generate_when_published' ), 10, 3 );
 		add_action( 'admin_notices', array( $this, 'render_admin_notice' ) );
@@ -867,6 +868,7 @@ final class Plugin {
 				'changedOnlyText'      => esc_html__( 'Only new or changed graphics', 'wp-social-post-graphics' ),
 				'coverOnlyText'        => esc_html__( 'Cover only', 'wp-social-post-graphics' ),
 				'generateUrl'          => $post_id ? $this->get_generate_url( $post_id ) : '',
+				'ajaxGenerateNonce'   => $post_id ? wp_create_nonce( 'wpspg_ajax_generate_' . $post_id ) : '',
 				'generationTargetLabel' => esc_html__( 'Generation target', 'wp-social-post-graphics' ),
 				'hasGenerated'         => (bool) $has_generated_graphics,
 				'maxBadgeLength'       => 120,
@@ -877,6 +879,11 @@ final class Plugin {
 				'chooseSlideImageText' => esc_html__( 'Choose or upload background image', 'wp-social-post-graphics' ),
 				'useSlideImageText'    => esc_html__( 'Use this background image', 'wp-social-post-graphics' ),
 				'removeSlideImageText' => esc_html__( 'Use default post image', 'wp-social-post-graphics' ),
+				'openModalText'        => esc_html__( 'Social post graphics', 'wp-social-post-graphics' ),
+				'modalTitle'           => esc_html__( 'Social Post Graphics', 'wp-social-post-graphics' ),
+				'galleryTitle'         => esc_html__( 'Generated graphics media gallery', 'wp-social-post-graphics' ),
+				'generatingText'       => esc_html__( 'Generating graphics…', 'wp-social-post-graphics' ),
+				'generationDoneText'   => esc_html__( 'Generation complete. The gallery has been refreshed.', 'wp-social-post-graphics' ),
 			)
 		);
 	}
@@ -953,6 +960,43 @@ final class Plugin {
 
 		wp_safe_redirect( $this->get_media_library_url( $post_id ) );
 		exit;
+	}
+
+	/**
+	 * Handle AJAX generation requests from the editor modal.
+	 */
+	public function handle_ajax_generate_request(): void {
+		$post_id = $this->get_request_absint( $_POST['post_id'] ?? 0 );
+
+		if ( ! $this->current_user_can_generate_for_post( $post_id ) ) {
+			wp_send_json_error( array( 'message' => esc_html__( 'You are not allowed to generate graphics for this post.', 'wp-social-post-graphics' ) ), 403 );
+		}
+
+		check_ajax_referer( 'wpspg_ajax_generate_' . $post_id, 'nonce' );
+
+		if ( isset( $_POST['category_badge_text'] ) ) {
+			$this->update_category_badge_override( $post_id, wp_unslash( $_POST['category_badge_text'] ) );
+		}
+
+		if ( isset( $_POST['wpspg_dimensions_submitted'] ) ) {
+			$this->update_post_dimensions( $post_id, wp_unslash( $_POST['wpspg_dimensions'] ?? array() ) );
+		}
+
+		if ( '' === $this->get_category_badge_override( $post_id ) ) {
+			wp_send_json_error( array( 'message' => esc_html__( 'Badge text is required before graphics can be generated.', 'wp-social-post-graphics' ) ), 400 );
+		}
+
+		$target = $this->sanitize_generation_target( wp_unslash( $_POST['wpspg_generation_target'] ?? 'changed' ) );
+		$result = $this->generate_graphics_for_post( $post_id, true, $target );
+
+		if ( ! empty( $result['errors'] ) ) {
+			wp_send_json_error( array( 'message' => implode( ' ', $result['errors'] ), 'result' => $result ), 400 );
+		}
+
+		wp_send_json_success( array(
+			'count' => (int) $result['count'],
+			'message' => sprintf( esc_html__( 'Generated %d social media graphics.', 'wp-social-post-graphics' ), (int) $result['count'] ),
+		) );
 	}
 
 	/**

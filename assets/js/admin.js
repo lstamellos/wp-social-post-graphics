@@ -126,11 +126,11 @@
 		var TextControl;
 		var CheckboxControl;
 		var TextareaControl;
-		var PluginToolbarButton;
+		var PluginDocumentSettingPanel;
 		var slideMediaFrame;
 		var registered = false;
 
-		if (!config.generateUrl || !window.wp || !window.wp.plugins || !window.wp.plugins.registerPlugin || !window.wp.element || !window.wp.components) {
+		if (!window.wp || !window.wp.plugins || !window.wp.plugins.registerPlugin || !window.wp.element || !window.wp.components || !window.wp.editPost || !window.wp.editPost.PluginDocumentSettingPanel) {
 			return false;
 		}
 
@@ -146,7 +146,7 @@
 		TextControl = window.wp.components.TextControl;
 		CheckboxControl = window.wp.components.CheckboxControl;
 		TextareaControl = window.wp.components.TextareaControl;
-		PluginToolbarButton = window.wp.editPost && window.wp.editPost.PluginToolbarButton;
+		PluginDocumentSettingPanel = window.wp.editPost.PluginDocumentSettingPanel;
 
 		function SocialPostGraphicsModalPlugin() {
 			var openState = useState(false);
@@ -215,7 +215,7 @@
 			function onBadgeChange(value) { value = limitBadgeText(value); setBadgeText(value); syncBadgeMeta(value); }
 			function toggleSource(sourceKey, checked) { var nextSources = Object.assign({}, sources); nextSources[sourceKey] = !!checked; setSources(nextSources); onBadgeChange(Object.keys(nextSources).filter(function (key) { return nextSources[key] && config.badgeSources[key] && config.badgeSources[key].value; }).map(function (key) { return config.badgeSources[key].value; }).join(' · ')); }
 
-			var opener = PluginToolbarButton ? el(PluginToolbarButton, { className: 'wpspg-editor-modal-button', icon: 'format-image', label: config.openModalText || 'Social post graphics', onClick: function () { setOpen(true); } }, config.openModalText || 'Social post graphics') : el(Button, { className: 'wpspg-editor-modal-button', isPrimary: true, onClick: function () { setOpen(true); } }, config.openModalText || 'Social post graphics');
+			var opener = el(PluginDocumentSettingPanel, { className: 'wpspg-editor-modal-panel', name: 'wpspg-social-post-graphics', title: config.panelTitle || 'Social Post Graphics' }, el(Button, { className: 'wpspg-editor-modal-button', isPrimary: true, onClick: function () { setOpen(true); } }, config.openModalText || 'Social post graphics'));
 			return el(Fragment, {}, opener, isOpen ? el(Modal, { className: 'wpspg-editor-modal', title: config.modalTitle || 'Social Post Graphics', onRequestClose: function () { setOpen(false); } },
 				el('div', { className: 'wpspg-editor-modal-layout' },
 					el('div', { className: 'wpspg-editor-modal-controls' },
@@ -224,7 +224,7 @@
 						el('div', { className: 'wpspg-editor-dimensions' }, el('p', {}, 'Graphics to generate'), (config.dimensionOptions || []).map(function (option) { return el(CheckboxControl, { checked: dimensions.indexOf(option.key) !== -1, key: option.key, label: option.label, onChange: function (checked) { var next = checked ? dimensions.concat([option.key]) : dimensions.filter(function (key) { return key !== option.key; }); syncDimensions(next.length ? next : dimensions); } }); })),
 						el('div', { className: 'wpspg-editor-carousel' }, el('p', { className: 'wpspg-editor-section-title' }, 'Carousel slides'), carouselSlides.map(function (slide, index) { return el('div', { className: 'wpspg-editor-carousel-slide', key: index }, el(TextareaControl, { label: 'Slide ' + (index + 2) + ' text', onChange: function (value) { updateCarouselSlide(index, 'text', value); }, value: slide.text || '' }), el(TextControl, { label: 'Slide ' + (index + 2) + ' badge text', onChange: function (value) { updateCarouselSlide(index, 'badge', value); }, value: slide.badge || '' }), el(Button, { isSecondary: true, onClick: function () { chooseCarouselSlideImage(index); } }, config.chooseSlideImageText || 'Choose or upload background image')); }), el(Button, { icon: 'plus', isSecondary: true, onClick: function () { syncCarouselSlides(carouselSlides.concat([{ text: '', badge: '', image_id: 0 }])); } }, 'Add carousel graphic')),
 						el('label', { htmlFor: 'wpspg-editor-generation-target' }, config.generationTargetLabel || 'Generation target'), el('select', { className: 'wpspg-generation-target-input', id: 'wpspg-editor-generation-target', onChange: function (event) { setGenerationTarget(event.target.value); }, value: generationTarget }, getGenerationTargetOptions().map(function (option) { return el('option', { key: option.key, value: option.key }, option.label); })),
-						el(Button, { className: 'wpspg-editor-generate-button', disabled: !badgeText || busy, isPrimary: true, isBusy: busy, onClick: generate }, config.buttonText || 'Generate social graphics'), status ? el('p', { className: busy ? 'wpspg-generation-status is-busy' : 'wpspg-generation-status' }, status) : null
+						el(Button, { className: 'wpspg-editor-generate-button', disabled: !config.postId || !badgeText || busy, isPrimary: true, isBusy: busy, onClick: generate }, config.buttonText || 'Generate social graphics'), status ? el('p', { className: busy ? 'wpspg-generation-status is-busy' : 'wpspg-generation-status' }, status) : null
 					),
 					el('div', { className: 'wpspg-editor-modal-gallery' }, el('h2', {}, config.galleryTitle || 'Generated graphics media gallery'), el('iframe', { key: refreshKey, src: (config.viewUrl || '') + '&wpspg_modal=1&_=' + refreshKey, title: config.galleryTitle || 'Generated graphics media gallery' }))
 				)
@@ -259,10 +259,6 @@
 
 	function initEditorControls() {
 		bindExistingBadgeField();
-
-		if (!config.generateUrl) {
-			return;
-		}
 
 		if (registerBlockEditorSidebarPanel() || injectClassicEditorControls()) {
 			return;

@@ -316,3 +316,8 @@
 		padding-right: 0;
 	}
 }
+
+.wpspg-editor-modal-panel .wpspg-editor-modal-button {
+	justify-content: center;
+	width: 100%;
+}

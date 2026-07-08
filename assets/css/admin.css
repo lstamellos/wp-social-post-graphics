@@ -195,10 +195,24 @@
 	pointer-events: none;
 }
 
+.wpspg-editor-cover-generation,
 .wpspg-editor-carousel {
 	border-top: 1px solid #dcdcde;
 	margin-top: 16px;
 	padding-top: 14px;
+}
+
+.wpspg-editor-target-box {
+	background: #f6f7f7;
+	border: 1px solid #dcdcde;
+	border-radius: 3px;
+	padding: 10px;
+}
+
+.wpspg-editor-target-generate-button {
+	justify-content: center;
+	margin-top: 10px;
+	width: 100%;
 }
 
 .wpspg-editor-section-title {
@@ -273,6 +287,25 @@
 	max-height: 74vh;
 	overflow: auto;
 	padding-right: 20px;
+}
+
+.wpspg-editor-generate-footer {
+	background: #fff;
+	border-top: 1px solid #dcdcde;
+	bottom: 0;
+	box-shadow: 0 -8px 12px rgba(255, 255, 255, 0.9);
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	margin-top: 16px;
+	padding: 12px 0 4px;
+	position: sticky;
+	z-index: 2;
+}
+
+.wpspg-editor-generate-footer .wpspg-editor-generate-button {
+	justify-content: center;
+	width: 100%;
 }
 
 .wpspg-editor-modal-gallery {

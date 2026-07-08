@@ -35,6 +35,11 @@ final class Plugin {
 	private const DIMENSION_META = '_wpspg_dimension';
 
 	/**
+	 * Attachment meta key used to store the source signature for smart regeneration.
+	 */
+	private const SIGNATURE_META = '_wpspg_source_signature';
+
+	/**
 	 * Post meta key used to store an optional category badge text override.
 	 */
 	private const CATEGORY_BADGE_META = '_wpspg_category_badge_text';
@@ -859,7 +864,10 @@ final class Plugin {
 				'postImages'           => $post_id ? $this->get_post_image_options( $post_id ) : array(),
 				'badgeTextLabel'       => esc_html__( 'Badge subtitle', 'wp-social-post-graphics' ),
 				'buttonText'           => esc_html__( 'Generate social graphics', 'wp-social-post-graphics' ),
+				'changedOnlyText'      => esc_html__( 'Only new or changed graphics', 'wp-social-post-graphics' ),
+				'coverOnlyText'        => esc_html__( 'Cover only', 'wp-social-post-graphics' ),
 				'generateUrl'          => $post_id ? $this->get_generate_url( $post_id ) : '',
+				'generationTargetLabel' => esc_html__( 'Generation target', 'wp-social-post-graphics' ),
 				'hasGenerated'         => (bool) $has_generated_graphics,
 				'maxBadgeLength'       => 120,
 				'panelTitle'           => esc_html__( 'Social Post Graphics', 'wp-social-post-graphics' ),
@@ -938,7 +946,9 @@ final class Plugin {
 			wp_die( esc_html__( 'Badge text is required before graphics can be generated.', 'wp-social-post-graphics' ) );
 		}
 
-		$result = $this->generate_graphics_for_post( $post_id, true );
+		$target = $this->sanitize_generation_target( $_GET['wpspg_generation_target'] ?? 'changed' );
+
+		$result = $this->generate_graphics_for_post( $post_id, true, $target );
 		$this->store_generation_notice( $post_id, $result );
 
 		wp_safe_redirect( $this->get_media_library_url( $post_id ) );
@@ -1088,7 +1098,7 @@ final class Plugin {
 	 * @param bool $replace_files Whether to regenerate existing enabled dimensions.
 	 * @return array{count:int, errors:string[]}
 	 */
-	public function generate_graphics_for_post( int $post_id, bool $replace_files = true ): array {
+	public function generate_graphics_for_post( int $post_id, bool $replace_files = true, string $target = 'changed' ): array {
 		$result = array(
 			'count'  => 0,
 			'errors' => array(),
@@ -1152,7 +1162,10 @@ final class Plugin {
 		$logo     = $this->get_logo_image( absint( $settings['logo_attachment_id'] ) );
 
 		$carousel_slides = $this->get_carousel_slides( $post_id );
-		$render_items     = array_merge( array( array( 'suffix' => '', 'label' => '', 'text' => '', 'image' => $source_image ) ), $this->get_carousel_render_items( $carousel_slides, $source_image ) );
+		$render_items     = $this->filter_render_items_by_generation_target(
+			array_merge( array( array( 'suffix' => '', 'label' => __( 'Cover', 'wp-social-post-graphics' ), 'text' => '', 'badge' => '', 'image' => $source_image ) ), $this->get_carousel_render_items( $carousel_slides, $source_image ) ),
+			$target
+		);
 
 		foreach ( $this->get_post_dimensions( $post_id ) as $dimension_key ) {
 			if ( empty( self::DIMENSIONS[ $dimension_key ] ) ) {
@@ -1164,6 +1177,11 @@ final class Plugin {
 				$generated_key = $dimension_key . $item['suffix'];
 				$filename      = sanitize_file_name( 'wpspg-' . $post_id . '-' . $generated_key . '-' . $dimension['width'] . 'x' . $dimension['height'] . '.jpg' );
 				$file_path     = trailingslashit( $directory ) . $filename;
+
+				$signature = $this->get_generation_signature( $post, $dimension_key, $dimension, $settings, $thumbnail_id, $item );
+				if ( 'changed' === $target && $this->generated_attachment_is_current( $post_id, $generated_key, $signature ) ) {
+					continue;
+				}
 
 				$image = $this->compose_social_image( $item['image'], $post, $dimension, $settings, $logo, $item['text'], $item['badge'] ?? '' );
 				if ( ! $image ) {
@@ -1186,7 +1204,7 @@ final class Plugin {
 				}
 
 				imagedestroy( $image );
-				$attachment_id = $this->create_or_update_attachment( $post_id, $generated_key, $file_path, $filename, $replace_files );
+				$attachment_id = $this->create_or_update_attachment( $post_id, $generated_key, $file_path, $filename, $replace_files, $signature );
 
 				if ( $attachment_id ) {
 					$result['count']++;
@@ -1212,6 +1230,96 @@ final class Plugin {
 		imagedestroy( $source_image );
 
 		return $result;
+	}
+
+	/**
+	 * Sanitize a requested generation target.
+	 *
+	 * @param mixed $target Raw request value.
+	 */
+	private function sanitize_generation_target( $target ): string {
+		$target = is_scalar( $target ) ? sanitize_key( wp_unslash( $target ) ) : 'changed';
+
+		if ( in_array( $target, array( 'changed', 'cover' ), true ) ) {
+			return $target;
+		}
+
+		if ( preg_match( '/^slide-[0-9]+$/', $target ) ) {
+			return $target;
+		}
+
+		return 'changed';
+	}
+
+	/**
+	 * Limit render items to the requested cover/slide target.
+	 *
+	 * @param array<int,array<string,mixed>> $items  Render items.
+	 * @param string                         $target Requested generation target.
+	 * @return array<int,array<string,mixed>>
+	 */
+	private function filter_render_items_by_generation_target( array $items, string $target ): array {
+		if ( 'cover' === $target ) {
+			return array_slice( $items, 0, 1 );
+		}
+
+		if ( preg_match( '/^slide-([0-9]+)$/', $target, $matches ) ) {
+			$suffix = '-carousel-' . absint( $matches[1] );
+
+			return array_values(
+				array_filter(
+					$items,
+					static function ( array $item ) use ( $suffix ): bool {
+						return ( $item['suffix'] ?? '' ) === $suffix;
+					}
+				)
+			);
+		}
+
+		return $items;
+	}
+
+	/**
+	 * Check whether an existing generated attachment already matches source data.
+	 */
+	private function generated_attachment_is_current( int $post_id, string $dimension_key, string $signature ): bool {
+		$attachment_id = $this->get_generated_attachment_id( $post_id, $dimension_key );
+
+		return $attachment_id && hash_equals( $signature, (string) get_post_meta( $attachment_id, self::SIGNATURE_META, true ) );
+	}
+
+	/**
+	 * Build a stable source signature for one generated graphic.
+	 *
+	 * @param WP_Post              $post         Source post.
+	 * @param string               $dimension_key Dimension key.
+	 * @param array<string,mixed>  $dimension    Dimension data.
+	 * @param array<string,mixed>  $settings     Plugin settings.
+	 * @param int                  $thumbnail_id Featured image ID.
+	 * @param array<string,mixed>  $item         Render item.
+	 */
+	private function get_generation_signature( WP_Post $post, string $dimension_key, array $dimension, array $settings, int $thumbnail_id, array $item ): string {
+		$image_id = empty( $item['image_id'] ) ? $thumbnail_id : absint( $item['image_id'] );
+		$path     = get_attached_file( $image_id );
+
+		return wp_hash(
+			wp_json_encode(
+				array(
+					'version'       => WPSPG_VERSION,
+					'post_id'       => $post->ID,
+					'title'         => empty( $item['suffix'] ) ? get_the_title( $post ) : '',
+					'badge'         => $this->get_category_badge_override( $post->ID ),
+					'dimension_key' => $dimension_key,
+					'dimension'     => $dimension,
+					'suffix'        => $item['suffix'] ?? '',
+					'text'          => $item['text'] ?? '',
+					'item_badge'    => $item['badge'] ?? '',
+					'image_id'      => $image_id,
+					'image_mtime'   => is_string( $path ) && is_readable( $path ) ? filemtime( $path ) : 0,
+					'settings'      => $settings,
+				)
+			)
+		);
 	}
 
 	/**
@@ -1978,7 +2086,7 @@ final class Plugin {
 	 * @param string $filename      Generated filename.
 	 * @param bool   $replace_files Whether to reuse an existing attachment.
 	 */
-	private function create_or_update_attachment( int $post_id, string $dimension_key, string $file_path, string $filename, bool $replace_files ): int {
+	private function create_or_update_attachment( int $post_id, string $dimension_key, string $file_path, string $filename, bool $replace_files, string $signature = '' ): int {
 		$existing = $replace_files ? $this->get_generated_attachment_id( $post_id, $dimension_key ) : 0;
 		$uploads  = wp_get_upload_dir();
 		$filetype = wp_check_filetype( $filename, null );
@@ -1987,6 +2095,7 @@ final class Plugin {
 			update_attached_file( $existing, $file_path );
 			$this->refresh_attachment_metadata( $existing, $file_path );
 			update_post_meta( $existing, self::DIMENSION_META, $dimension_key );
+			update_post_meta( $existing, self::SIGNATURE_META, $signature );
 			return $existing;
 		}
 
@@ -2010,6 +2119,7 @@ final class Plugin {
 		$this->refresh_attachment_metadata( $attachment_id, $file_path );
 		update_post_meta( $attachment_id, self::GENERATED_FOR_META, $post_id );
 		update_post_meta( $attachment_id, self::DIMENSION_META, $dimension_key );
+		update_post_meta( $attachment_id, self::SIGNATURE_META, $signature );
 
 		return absint( $attachment_id );
 	}
@@ -2082,6 +2192,16 @@ final class Plugin {
 				<?php foreach ( self::DIMENSIONS as $key => $dimension ) : ?>
 					<label><input type="checkbox" name="wpspg_dimensions[]" value="<?php echo esc_attr( $key ); ?>" <?php checked( in_array( $key, $dimensions, true ) ); ?> /> <?php echo esc_html( $dimension['label'] . ' (' . $dimension['width'] . ' × ' . $dimension['height'] . ')' ); ?></label>
 				<?php endforeach; ?>
+			</div>
+			<div class="wpspg-generation-target">
+				<label for="wpspg_generation_target"><strong><?php esc_html_e( 'Generation target', 'wp-social-post-graphics' ); ?></strong></label>
+				<select id="wpspg_generation_target" name="wpspg_generation_target" class="widefat wpspg-generation-target-input">
+					<option value="changed"><?php esc_html_e( 'Only new or changed graphics', 'wp-social-post-graphics' ); ?></option>
+					<option value="cover"><?php esc_html_e( 'Cover only', 'wp-social-post-graphics' ); ?></option>
+					<?php foreach ( $this->get_carousel_slides( $post_id ) as $index => $slide ) : ?>
+						<option value="<?php echo esc_attr( 'slide-' . ( $index + 2 ) ); ?>"><?php echo esc_html( sprintf( __( 'Slide %d only', 'wp-social-post-graphics' ), $index + 2 ) ); ?></option>
+					<?php endforeach; ?>
+				</select>
 			</div>
 		</div>
 		<?php
@@ -2986,6 +3106,7 @@ final class Plugin {
 				'label'   => sprintf( __( 'Carousel slide %d', 'wp-social-post-graphics' ), $index + 2 ),
 				'text'    => (string) $slide['text'],
 				'badge'   => (string) ( $slide['badge'] ?? '' ),
+				'image_id' => absint( $slide['image_id'] ?? 0 ),
 				'image'   => $image,
 				'destroy' => $destroy,
 			);

@@ -255,3 +255,38 @@
 	flex-direction: column;
 	gap: 6px;
 }
+
+.wpspg-preview-layout {
+	display: grid;
+	gap: 20px;
+	grid-template-columns: minmax(0, 1fr) 280px;
+}
+
+.wpspg-preview-canvas-wrap {
+	background: #f0f0f1;
+	border: 1px solid #c3c4c7;
+	padding: 12px;
+}
+
+.wpspg-live-preview {
+	display: block;
+	height: auto;
+	max-width: 100%;
+}
+
+.wpspg-preview-controls label {
+	display: block;
+	font-weight: 600;
+	margin-bottom: 6px;
+}
+
+.wpspg-preview-dimension {
+	max-width: 100%;
+	width: 100%;
+}
+
+@media (max-width: 900px) {
+	.wpspg-preview-layout {
+		grid-template-columns: 1fr;
+	}
+}

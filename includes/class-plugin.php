@@ -841,10 +841,6 @@ final class Plugin {
 		}
 
 		$post_id = $this->get_request_absint( $_GET['post'] ?? 0 );
-		if ( ! $post_id ) {
-			global $post;
-			$post_id = $post instanceof WP_Post ? (int) $post->ID : 0;
-		}
 		$has_generated_graphics = $post_id && $this->get_generated_attachment_ids( $post_id );
 		wp_enqueue_media();
 		wp_enqueue_script(

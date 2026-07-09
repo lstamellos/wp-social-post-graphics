@@ -120,38 +120,31 @@
 	function registerBlockEditorSidebarPanel() {
 		var el;
 		var useState;
-		var Fragment;
-		var Button;
-		var Modal;
+		var PluginDocumentSettingPanel;
 		var TextControl;
 		var CheckboxControl;
+		var Button;
 		var TextareaControl;
-		var PluginToolbarButton;
 		var slideMediaFrame;
 		var registered = false;
 
-		if (!config.generateUrl || !window.wp || !window.wp.plugins || !window.wp.plugins.registerPlugin || !window.wp.element || !window.wp.components) {
+		if (!config.generateUrl || !window.wp || !window.wp.plugins || !window.wp.plugins.registerPlugin || !window.wp.element || !window.wp.editPost || !window.wp.editPost.PluginDocumentSettingPanel || !window.wp.components) {
 			return false;
 		}
 
-		if (document.querySelector('.wpspg-editor-modal-button')) {
+		if (document.querySelector('.wpspg-editor-sidebar-panel')) {
 			return true;
 		}
 
 		el = window.wp.element.createElement;
 		useState = window.wp.element.useState;
-		Fragment = window.wp.element.Fragment;
-		Button = window.wp.components.Button;
-		Modal = window.wp.components.Modal;
+		PluginDocumentSettingPanel = window.wp.editPost.PluginDocumentSettingPanel;
 		TextControl = window.wp.components.TextControl;
 		CheckboxControl = window.wp.components.CheckboxControl;
+		Button = window.wp.components.Button;
 		TextareaControl = window.wp.components.TextareaControl;
-		PluginToolbarButton = window.wp.editPost && window.wp.editPost.PluginToolbarButton;
 
-		function SocialPostGraphicsModalPlugin() {
-			var openState = useState(false);
-			var isOpen = openState[0];
-			var setOpen = openState[1];
+		function SocialPostGraphicsPanel() {
 			var badgeState = useState(limitBadgeText(config.badgeText || ''));
 			var badgeText = badgeState[0];
 			var setBadgeText = badgeState[1];
@@ -162,76 +155,234 @@
 			var sources = sourceState[0];
 			var setSources = sourceState[1];
 			var carouselState = useState(sanitizeCarouselSlides(config.carouselSlides || []));
-			var carouselSlides = carouselState[0];
-			var setCarouselSlides = carouselState[1];
 			var targetState = useState('changed');
 			var generationTarget = targetState[0];
 			var setGenerationTarget = targetState[1];
-			var statusState = useState('');
-			var status = statusState[0];
-			var setStatus = statusState[1];
-			var busyState = useState(false);
-			var busy = busyState[0];
-			var setBusy = busyState[1];
-			var refreshState = useState(0);
-			var refreshKey = refreshState[0];
-			var setRefreshKey = refreshState[1];
+			var carouselSlides = carouselState[0];
+			var setCarouselSlides = carouselState[1];
+			var generateUrl = urlWithBadgeOptions(config.generateUrl, badgeText, dimensions, generationTarget);
+
+			function getGenerationTargetOptions() {
+				return [{ key: 'changed', label: config.changedOnlyText || 'Only new or changed graphics' }, { key: 'cover', label: config.coverOnlyText || 'Cover only' }].concat(carouselSlides.map(function (slide, index) {
+					return { key: 'slide-' + (index + 2), label: 'Slide ' + (index + 2) + ' only' };
+				}));
+			}
+
+			function onBadgeChange(value) {
+				value = limitBadgeText(value);
+				setBadgeText(value);
+				syncBadgeMeta(value);
+			}
 
 			function syncDimensions(nextDimensions) {
 				setDimensions(nextDimensions);
 				if (window.wp && window.wp.data && config.dimensionsMetaKey) {
-					var meta = {}; meta[config.dimensionsMetaKey] = nextDimensions;
+					var meta = {};
+					meta[config.dimensionsMetaKey] = nextDimensions;
 					window.wp.data.dispatch('core/editor').editPost({ meta: meta });
 				}
 			}
+
 			function syncCarouselSlides(nextSlides) {
 				var sanitizedSlides = sanitizeCarouselSlides(nextSlides);
-				setCarouselSlides(sanitizedSlides);
+				setCarouselSlides(nextSlides);
 				if (window.wp && window.wp.data && config.carouselMetaKey) {
-					var meta = {}; meta[config.carouselMetaKey] = sanitizedSlides;
+					var meta = {};
+					meta[config.carouselMetaKey] = sanitizedSlides;
 					window.wp.data.dispatch('core/editor').editPost({ meta: meta });
 				}
 			}
-			function updateCarouselSlide(index, key, value) { var next = carouselSlides.map(function (slide) { return Object.assign({}, slide); }); next[index][key] = value; syncCarouselSlides(next); }
-			function getAttachmentPreviewUrl(attachment) { var sizes = (attachment && attachment.sizes) || {}; return (sizes.medium && sizes.medium.url) || (sizes.thumbnail && sizes.thumbnail.url) || (attachment && (attachment.url || (sizes.full && sizes.full.url))) || ''; }
+
+			function updateCarouselSlide(index, key, value) {
+				var next = carouselSlides.map(function (slide) { return Object.assign({}, slide); });
+				next[index][key] = value;
+				syncCarouselSlides(next);
+			}
+
+			function getCarouselSlideImage(slide) {
+				var selectedId = parseInt((slide && slide.image_id) || 0, 10) || 0;
+				var selectedImage;
+
+				if (!selectedId) {
+					return null;
+				}
+
+				if (slide && slide.image_url) {
+					return { id: selectedId, label: slide.image_label || ('Image #' + selectedId), url: slide.image_url };
+				}
+
+				selectedImage = (config.postImages || []).filter(function (image) { return parseInt(image.id || 0, 10) === selectedId; })[0];
+				return selectedImage || { id: selectedId, label: 'Image #' + selectedId, url: '' };
+			}
+
+			function getAttachmentPreviewUrl(attachment) {
+				var sizes = (attachment && attachment.sizes) || {};
+
+				if (sizes.medium && sizes.medium.url) {
+					return sizes.medium.url;
+				}
+
+				if (sizes.thumbnail && sizes.thumbnail.url) {
+					return sizes.thumbnail.url;
+				}
+
+				return (attachment && (attachment.url || (sizes.full && sizes.full.url))) || '';
+			}
+
 			function chooseCarouselSlideImage(index) {
-				if (!window.wp || !window.wp.media) { return; }
-				slideMediaFrame = window.wp.media({ button: { text: config.useSlideImageText || 'Use this background image' }, library: { type: 'image' }, multiple: false, title: config.chooseSlideImageText || 'Choose or upload background image' });
-				slideMediaFrame.on('select', function () { var attachment = slideMediaFrame.state().get('selection').first(); var data = attachment ? attachment.toJSON() : null; var next = carouselSlides.map(function (slide) { return Object.assign({}, slide); }); if (!data) { return; } next[index].image_id = parseInt(data.id || 0, 10) || 0; next[index].image_url = getAttachmentPreviewUrl(data); next[index].image_label = data.title || data.filename || ('Image #' + next[index].image_id); syncCarouselSlides(next); });
+				if (!window.wp || !window.wp.media || typeof window.wp.media !== 'function') {
+					return;
+				}
+
+				slideMediaFrame = window.wp.media({
+					button: { text: config.useSlideImageText || 'Use this background image' },
+					library: { type: 'image' },
+					multiple: false,
+					title: config.chooseSlideImageText || 'Choose or upload background image'
+				});
+
+				slideMediaFrame.on('select', function () {
+					var attachment = slideMediaFrame.state().get('selection').first();
+					var attachmentData = attachment ? attachment.toJSON() : null;
+					var next = carouselSlides.map(function (slide) { return Object.assign({}, slide); });
+
+					if (!attachmentData) {
+						return;
+					}
+
+					next[index].image_id = parseInt(attachmentData.id || 0, 10) || 0;
+					next[index].image_url = getAttachmentPreviewUrl(attachmentData);
+					next[index].image_label = attachmentData.title || attachmentData.filename || ('Image #' + next[index].image_id);
+					syncCarouselSlides(next);
+				});
+
 				slideMediaFrame.open();
 			}
-			function getGenerationTargetOptions() { return [{ key: 'changed', label: config.changedOnlyText || 'Only new or changed graphics' }, { key: 'cover', label: config.coverOnlyText || 'Cover only' }].concat(carouselSlides.map(function (slide, index) { return { key: 'slide-' + (index + 2), label: 'Slide ' + (index + 2) + ' only' }; })); }
-			function generate() {
-				var form = new window.FormData();
-				form.append('action', 'wpspg_generate'); form.append('nonce', config.ajaxGenerateNonce || ''); form.append('post_id', config.postId || '0'); form.append('category_badge_text', limitBadgeText(badgeText)); form.append('wpspg_dimensions_submitted', '1'); form.append('wpspg_generation_target', generationTarget);
-				dimensions.forEach(function (dimension) { form.append('wpspg_dimensions[]', dimension); });
-				setBusy(true); setStatus(config.generatingText || 'Generating graphics…');
-				window.fetch(config.ajaxUrl, { method: 'POST', credentials: 'same-origin', body: form }).then(function (response) { return response.json(); }).then(function (payload) {
-					if (!payload || !payload.success) { throw new Error((payload && payload.data && payload.data.message) || 'Generation failed.'); }
-					setStatus((payload.data && payload.data.message) || (config.generationDoneText || 'Generation complete.'));
-					setRefreshKey(Date.now());
-				}).catch(function (error) { setStatus(error.message || 'Generation failed.'); }).finally(function () { setBusy(false); });
-			}
-			function onBadgeChange(value) { value = limitBadgeText(value); setBadgeText(value); syncBadgeMeta(value); }
-			function toggleSource(sourceKey, checked) { var nextSources = Object.assign({}, sources); nextSources[sourceKey] = !!checked; setSources(nextSources); onBadgeChange(Object.keys(nextSources).filter(function (key) { return nextSources[key] && config.badgeSources[key] && config.badgeSources[key].value; }).map(function (key) { return config.badgeSources[key].value; }).join(' · ')); }
 
-			var opener = PluginToolbarButton ? el(PluginToolbarButton, { className: 'wpspg-editor-modal-button', icon: 'format-image', label: config.openModalText || 'Social post graphics', onClick: function () { setOpen(true); } }, config.openModalText || 'Social post graphics') : el(Button, { className: 'wpspg-editor-modal-button', isPrimary: true, onClick: function () { setOpen(true); } }, config.openModalText || 'Social post graphics');
-			return el(Fragment, {}, opener, isOpen ? el(Modal, { className: 'wpspg-editor-modal', title: config.modalTitle || 'Social Post Graphics', onRequestClose: function () { setOpen(false); } },
-				el('div', { className: 'wpspg-editor-modal-layout' },
-					el('div', { className: 'wpspg-editor-modal-controls' },
-						el(TextControl, { label: config.badgeTextLabel || 'Badge subtitle', maxLength: parseInt(config.maxBadgeLength || 120, 10), onChange: onBadgeChange, value: badgeText }),
-						el('div', { className: 'wpspg-editor-badge-sources' }, Object.keys(config.badgeSources || {}).map(function (sourceKey) { var source = config.badgeSources[sourceKey]; return el(CheckboxControl, { checked: !!sources[sourceKey], disabled: !source.value, key: sourceKey, label: source.label, onChange: function (checked) { toggleSource(sourceKey, checked); } }); })),
-						el('div', { className: 'wpspg-editor-dimensions' }, el('p', {}, 'Graphics to generate'), (config.dimensionOptions || []).map(function (option) { return el(CheckboxControl, { checked: dimensions.indexOf(option.key) !== -1, key: option.key, label: option.label, onChange: function (checked) { var next = checked ? dimensions.concat([option.key]) : dimensions.filter(function (key) { return key !== option.key; }); syncDimensions(next.length ? next : dimensions); } }); })),
-						el('div', { className: 'wpspg-editor-carousel' }, el('p', { className: 'wpspg-editor-section-title' }, 'Carousel slides'), carouselSlides.map(function (slide, index) { return el('div', { className: 'wpspg-editor-carousel-slide', key: index }, el(TextareaControl, { label: 'Slide ' + (index + 2) + ' text', onChange: function (value) { updateCarouselSlide(index, 'text', value); }, value: slide.text || '' }), el(TextControl, { label: 'Slide ' + (index + 2) + ' badge text', onChange: function (value) { updateCarouselSlide(index, 'badge', value); }, value: slide.badge || '' }), el(Button, { isSecondary: true, onClick: function () { chooseCarouselSlideImage(index); } }, config.chooseSlideImageText || 'Choose or upload background image')); }), el(Button, { icon: 'plus', isSecondary: true, onClick: function () { syncCarouselSlides(carouselSlides.concat([{ text: '', badge: '', image_id: 0 }])); } }, 'Add carousel graphic')),
-						el('label', { htmlFor: 'wpspg-editor-generation-target' }, config.generationTargetLabel || 'Generation target'), el('select', { className: 'wpspg-generation-target-input', id: 'wpspg-editor-generation-target', onChange: function (event) { setGenerationTarget(event.target.value); }, value: generationTarget }, getGenerationTargetOptions().map(function (option) { return el('option', { key: option.key, value: option.key }, option.label); })),
-						el(Button, { className: 'wpspg-editor-generate-button', disabled: !badgeText || busy, isPrimary: true, isBusy: busy, onClick: generate }, config.buttonText || 'Generate social graphics'), status ? el('p', { className: busy ? 'wpspg-generation-status is-busy' : 'wpspg-generation-status' }, status) : null
-					),
-					el('div', { className: 'wpspg-editor-modal-gallery' }, el('h2', {}, config.galleryTitle || 'Generated graphics media gallery'), el('iframe', { key: refreshKey, src: (config.viewUrl || '') + '&wpspg_modal=1&_=' + refreshKey, title: config.galleryTitle || 'Generated graphics media gallery' }))
+			function addCarouselSlide() {
+				syncCarouselSlides(carouselSlides.concat([{ text: '', badge: '', image_id: 0 }]));
+			}
+
+			function removeCarouselSlideImage(index) {
+				var next = carouselSlides.map(function (slide) { return Object.assign({}, slide); });
+				next[index].image_id = 0;
+				delete next[index].image_url;
+				delete next[index].image_label;
+				syncCarouselSlides(next);
+			}
+
+			function toggleSource(sourceKey, checked) {
+				var nextSources = Object.assign({}, sources);
+				nextSources[sourceKey] = !!checked;
+				setSources(nextSources);
+				onBadgeChange(Object.keys(nextSources).filter(function (key) { return nextSources[key] && config.badgeSources[key] && config.badgeSources[key].value; }).map(function (key) { return config.badgeSources[key].value; }).join(' · '));
+			}
+
+			return el(
+				PluginDocumentSettingPanel,
+				{
+					className: 'wpspg-editor-sidebar-panel',
+					name: 'wpspg-social-post-graphics',
+					title: config.panelTitle || 'Social Post Graphics'
+				},
+				el(TextControl, {
+					label: config.badgeTextLabel || 'Badge text',
+					maxLength: parseInt(config.maxBadgeLength || 120, 10),
+					onChange: onBadgeChange,
+					value: badgeText
+				}),
+				el('div', { className: 'wpspg-editor-badge-sources' }, Object.keys(config.badgeSources || {}).map(function (sourceKey) {
+					var source = config.badgeSources[sourceKey];
+					return el(CheckboxControl, {
+						checked: !!sources[sourceKey],
+						disabled: !source.value,
+						key: sourceKey,
+						label: source.label,
+						onChange: function (checked) { toggleSource(sourceKey, checked); }
+					});
+				})),
+				el('div', { className: 'wpspg-editor-dimensions' }, el('p', {}, 'Graphics to generate'), (config.dimensionOptions || []).map(function (option) {
+					return el(CheckboxControl, {
+						checked: dimensions.indexOf(option.key) !== -1,
+						key: option.key,
+						label: option.label,
+						onChange: function (checked) {
+							var next = checked ? dimensions.concat([option.key]) : dimensions.filter(function (key) { return key !== option.key; });
+							syncDimensions(next.length ? next : dimensions);
+						}
+					});
+				})),
+				el('div', { className: 'wpspg-editor-carousel' },
+					el('p', { className: 'wpspg-editor-section-title' }, 'Carousel slides'),
+					el('p', { className: 'wpspg-editor-help' }, 'Add optional extra graphics. Text accepts Markdown; choose or upload a background image for each slide, or leave blank to reuse the featured image.'),
+					carouselSlides.map(function (slide, index) {
+						var slideImage = getCarouselSlideImage(slide);
+
+						return el('div', { className: 'wpspg-editor-carousel-slide', key: index },
+							el(TextareaControl, {
+								label: 'Slide ' + (index + 2) + ' text',
+								help: 'Markdown formatting is accepted and converted for generated artwork.',
+								onChange: function (value) { updateCarouselSlide(index, 'text', value); },
+								value: slide.text || ''
+							}),
+							el(TextControl, {
+								label: 'Slide ' + (index + 2) + ' badge text',
+								help: 'Optional badge for this carousel slide; leave blank to reuse the main badge subtitle.',
+								maxLength: parseInt(config.maxBadgeLength || 120, 10),
+								onChange: function (value) { updateCarouselSlide(index, 'badge', value); },
+								value: slide.badge || ''
+							}),
+							el('div', { className: 'wpspg-editor-slide-background' },
+								el('span', { className: 'wpspg-editor-slide-background-label' }, 'Background image'),
+								slideImage && slideImage.url ? el('img', { alt: '', className: 'wpspg-editor-slide-background-preview', src: slideImage.url }) : null,
+								el('span', { className: 'wpspg-editor-slide-background-name' }, slideImage ? slideImage.label : 'Default post image'),
+								el('div', { className: 'wpspg-editor-slide-background-actions' },
+									el(Button, { isSecondary: true, onClick: function () { chooseCarouselSlideImage(index); } }, config.chooseSlideImageText || 'Choose or upload background image'),
+									slideImage ? el(Button, { isLink: true, isDestructive: true, onClick: function () { removeCarouselSlideImage(index); } }, config.removeSlideImageText || 'Use default post image') : null
+								)
+							)
+						);
+					}),
+					el(Button, { icon: 'plus', isSecondary: true, onClick: addCarouselSlide }, 'Add carousel graphic')
+				),
+				el('div', { className: 'wpspg-editor-generation-target' },
+					el('label', { htmlFor: 'wpspg-editor-generation-target' }, config.generationTargetLabel || 'Generation target'),
+					el('select', {
+						className: 'wpspg-generation-target-input',
+						id: 'wpspg-editor-generation-target',
+						onChange: function (event) { setGenerationTarget(event.target.value); },
+						value: generationTarget
+					}, getGenerationTargetOptions().map(function (option) {
+						return el('option', { key: option.key, value: option.key }, option.label);
+					}))
+				),
+				el('div', { className: 'wpspg-editor-sidebar-actions' },
+					el(Button, {
+						className: 'wpspg-editor-generate-button',
+						disabled: !badgeText,
+						href: badgeText ? generateUrl : undefined,
+						isSecondary: true,
+						target: '_blank'
+					}, config.buttonText || 'Generate social graphics'),
+					config.hasGenerated && config.viewUrl ? el(Button, {
+						className: 'wpspg-editor-view-button',
+						href: config.viewUrl,
+						isSecondary: true,
+						target: '_blank'
+					}, config.viewButtonText || 'View social post graphics') : null
 				)
-			) : null);
+			);
 		}
 
-		try { window.wp.plugins.registerPlugin('wpspg-social-post-graphics', { render: SocialPostGraphicsModalPlugin }); registered = true; } catch (error) { registered = true; }
+		try {
+			window.wp.plugins.registerPlugin('wpspg-social-post-graphics', {
+				render: SocialPostGraphicsPanel
+			});
+			registered = true;
+		} catch (error) {
+			registered = true;
+		}
+
 		return registered;
 	}
 

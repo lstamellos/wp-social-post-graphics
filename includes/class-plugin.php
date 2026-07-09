@@ -476,12 +476,30 @@ final class Plugin {
 					<?php $this->render_shadow_settings_row( 'title', __( 'Title letter drop shadow', 'wp-social-post-graphics' ), $settings ); ?>
 					<?php $this->render_shadow_settings_row( 'carousel', __( 'Carousel text letter drop shadow', 'wp-social-post-graphics' ), $settings ); ?>
 					</table>
+					</div>
+					<?php submit_button(); ?>
+				</form>
+				<div class="wpspg-settings-card wpspg-preview-card">
+					<h2><?php esc_html_e( 'Live preview', 'wp-social-post-graphics' ); ?></h2>
+					<p><?php esc_html_e( 'Preview the current design settings before generating new media files. The preview is approximate and uses sample text with the selected logo.', 'wp-social-post-graphics' ); ?></p>
+					<div class="wpspg-preview-layout">
+						<div class="wpspg-preview-canvas-wrap">
+							<canvas class="wpspg-live-preview" width="1200" height="630" aria-label="<?php esc_attr_e( 'Generated social graphic preview', 'wp-social-post-graphics' ); ?>"></canvas>
+						</div>
+						<div class="wpspg-preview-controls">
+							<label for="wpspg_preview_dimension"><?php esc_html_e( 'Preview format', 'wp-social-post-graphics' ); ?></label>
+							<select id="wpspg_preview_dimension" class="wpspg-preview-dimension">
+								<?php foreach ( self::DIMENSIONS as $key => $dimension ) : ?>
+									<option value="<?php echo esc_attr( $key ); ?>" data-width="<?php echo esc_attr( (string) $dimension['width'] ); ?>" data-height="<?php echo esc_attr( (string) $dimension['height'] ); ?>"><?php echo esc_html( $dimension['label'] . ' (' . $dimension['width'] . ' × ' . $dimension['height'] . ')' ); ?></option>
+								<?php endforeach; ?>
+							</select>
+							<p class="description"><?php esc_html_e( 'This preview updates automatically as you change the controls above. Save changes before generating production graphics.', 'wp-social-post-graphics' ); ?></p>
+						</div>
+					</div>
 				</div>
-				<?php submit_button(); ?>
-			</form>
-		</div>
-		<?php
-	}
+			</div>
+			<?php
+		}
 
 
 	/**

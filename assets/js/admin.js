@@ -612,8 +612,218 @@
 		}
 	}
 
+	function initLivePreview() {
+		var canvas = document.querySelector('.wpspg-live-preview');
+		var dimensionSelect = document.querySelector('.wpspg-preview-dimension');
+		var settingsWrap = document.querySelector('.wpspg-settings-wrap');
+		var ctx;
+		var logoImage = new window.Image();
+		var logoReady = false;
+
+		if (!canvas || !dimensionSelect || !settingsWrap || !canvas.getContext) {
+			return;
+		}
+
+		ctx = canvas.getContext('2d');
+
+		function getFieldValue(key, fallback) {
+			var field = settingsWrap.querySelector('[name="wpspg_settings[' + key + ']"]');
+			if (!field) {
+				return fallback;
+			}
+			if (field.type === 'checkbox') {
+				return field.checked;
+			}
+			return field.value || fallback;
+		}
+
+		function getNumber(key, fallback) {
+			var value = parseInt(getFieldValue(key, fallback), 10);
+			return Number.isFinite(value) ? value : fallback;
+		}
+
+		function normalizeHex(value, fallback) {
+			value = String(value || '').trim();
+			if (/^#[0-9a-f]{3}([0-9a-f]{3})?$/i.test(value)) {
+				return value;
+			}
+			return fallback;
+		}
+
+		function hexToRgb(hex) {
+			hex = normalizeHex(hex, '#000000').replace('#', '');
+			if (hex.length === 3) {
+				hex = hex.split('').map(function (char) { return char + char; }).join('');
+			}
+			return {
+				red: parseInt(hex.slice(0, 2), 16),
+				green: parseInt(hex.slice(2, 4), 16),
+				blue: parseInt(hex.slice(4, 6), 16)
+			};
+		}
+
+		function rgba(hex, opacityPercent) {
+			var rgb = hexToRgb(hex);
+			return 'rgba(' + rgb.red + ',' + rgb.green + ',' + rgb.blue + ',' + (Math.max(0, Math.min(100, opacityPercent)) / 100) + ')';
+		}
+
+		function drawRoundedRect(x, y, width, height, radius) {
+			radius = Math.max(0, Math.min(radius, width / 2, height / 2));
+			ctx.beginPath();
+			ctx.moveTo(x + radius, y);
+			ctx.lineTo(x + width - radius, y);
+			ctx.quadraticCurveTo(x + width, y, x + width, y + radius);
+			ctx.lineTo(x + width, y + height - radius);
+			ctx.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
+			ctx.lineTo(x + radius, y + height);
+			ctx.quadraticCurveTo(x, y + height, x, y + height - radius);
+			ctx.lineTo(x, y + radius);
+			ctx.quadraticCurveTo(x, y, x + radius, y);
+			ctx.closePath();
+		}
+
+		function wrapCanvasText(text, maxWidth) {
+			var words = String(text || '').split(/\s+/).filter(Boolean);
+			var lines = [];
+			var line = '';
+			words.forEach(function (word) {
+				var candidate = line ? line + ' ' + word : word;
+				if (!line || ctx.measureText(candidate).width <= maxWidth) {
+					line = candidate;
+				} else {
+					lines.push(line);
+					line = word;
+				}
+			});
+			if (line) {
+				lines.push(line);
+			}
+			return lines;
+		}
+
+		function getLogoUrl() {
+			var image = document.querySelector('.wpspg-logo-preview-image');
+			return image ? image.currentSrc || image.src || '' : '';
+		}
+
+		function refreshLogo() {
+			var logoUrl = getLogoUrl();
+			logoReady = false;
+			if (!logoUrl) {
+				drawPreview();
+				return;
+			}
+			logoImage = new window.Image();
+			logoImage.onload = function () {
+				logoReady = true;
+				drawPreview();
+			};
+			logoImage.onerror = function () {
+				logoReady = false;
+				drawPreview();
+			};
+			logoImage.src = logoUrl;
+		}
+
+		function drawPreview() {
+			var selected = dimensionSelect.options[dimensionSelect.selectedIndex];
+			var width = parseInt(selected.getAttribute('data-width') || '1200', 10);
+			var height = parseInt(selected.getAttribute('data-height') || '630', 10);
+			var padding = getNumber('border_padding', 20);
+			var borderThickness = getNumber('border_thickness', 2);
+			var borderRadius = getNumber('border_radius', 15);
+			var frameLeft = padding;
+			var frameTop = padding;
+			var frameWidth = width - (padding * 2);
+			var frameHeight = height - (padding * 2);
+			var contentPadding = Math.max(24, Math.round(Math.min(width, height) * 0.035));
+			var contentLeft = frameLeft + contentPadding;
+			var contentRight = frameLeft + frameWidth - contentPadding;
+			var textColor = normalizeHex(getFieldValue('text_color', '#ffffff'), '#ffffff');
+			var accentColor = normalizeHex(getFieldValue('accent_color', '#ffffff'), '#ffffff');
+			var overlayColor = normalizeHex(getFieldValue('overlay_color', '#000000'), '#000000');
+			var sampleTitle = 'Sample post title for social graphics';
+			var sampleBadge = 'CATEGORY · JULY 9, 2026';
+			var urlText = String(getFieldValue('custom_site_url_text', '') || 'example.com');
+			var titleSize = getNumber('title_font_size', 0) || Math.max(24, Math.round(width * 0.056));
+			var badgeSize = getNumber('badge_font_size', 0) || Math.max(14, Math.round(width * 0.018));
+			var urlSize = getNumber('url_font_size', 0) || Math.max(14, Math.round(width * 0.018));
+			var gradient;
+			var logoHeight;
+			var logoWidth;
+			var lines;
+			var y;
+
+			canvas.width = width;
+			canvas.height = height;
+			ctx.clearRect(0, 0, width, height);
+
+			gradient = ctx.createLinearGradient(0, 0, width, height);
+			gradient.addColorStop(0, '#55708f');
+			gradient.addColorStop(0.5, '#32475f');
+			gradient.addColorStop(1, '#182330');
+			ctx.fillStyle = gradient;
+			ctx.fillRect(0, 0, width, height);
+
+			ctx.fillStyle = rgba(overlayColor, getNumber('overlay_opacity', 100));
+			ctx.fillRect(0, 0, width, height);
+
+			ctx.strokeStyle = accentColor;
+			ctx.lineWidth = Math.max(1, borderThickness);
+			ctx.setLineDash(getFieldValue('border_line_type', 'solid') === 'dashed' ? [30, 18] : (getFieldValue('border_line_type', 'solid') === 'dotted' ? [3, 15] : []));
+			drawRoundedRect(frameLeft, frameTop, frameWidth, frameHeight, borderRadius);
+			ctx.stroke();
+			ctx.setLineDash([]);
+
+			ctx.font = '700 ' + badgeSize + 'px sans-serif';
+			ctx.textBaseline = 'alphabetic';
+			var badgeWidth = Math.min(contentRight - contentLeft, ctx.measureText(sampleBadge).width + 28);
+			var badgeHeight = badgeSize + 18;
+			ctx.fillStyle = rgba(normalizeHex(getFieldValue('badge_background_color', '#000000'), '#000000'), getNumber('badge_background_opacity', 61));
+			drawRoundedRect(contentLeft, frameTop + contentPadding, badgeWidth, badgeHeight, getNumber('badge_background_radius', 0));
+			ctx.fill();
+			ctx.fillStyle = textColor;
+			ctx.fillText(sampleBadge, contentLeft + 14, frameTop + contentPadding + badgeSize + 9);
+
+			ctx.font = '700 ' + titleSize + 'px sans-serif';
+			lines = wrapCanvasText(sampleTitle, contentRight - contentLeft).slice(0, 3);
+			y = frameTop + frameHeight - contentPadding - Math.max(logoReady ? Math.round(height * 0.055) : 0, urlSize) - 34 - (lines.length * titleSize * 1.18);
+			ctx.fillStyle = textColor;
+			lines.forEach(function (line) {
+				y += titleSize * 1.18;
+				ctx.fillText(line, contentLeft, y);
+			});
+
+			ctx.font = '600 ' + urlSize + 'px sans-serif';
+			ctx.fillStyle = textColor;
+			ctx.fillText(urlText, contentRight - ctx.measureText(urlText).width, frameTop + frameHeight - contentPadding);
+
+			if (logoReady) {
+				logoHeight = Math.max(28, Math.round(height * 0.055));
+				logoWidth = Math.round(logoImage.width * (logoHeight / Math.max(1, logoImage.height)));
+				ctx.drawImage(logoImage, contentLeft, frameTop + frameHeight - contentPadding - logoHeight, logoWidth, logoHeight);
+			}
+		}
+
+		settingsWrap.querySelectorAll('input, select').forEach(function (field) {
+			field.addEventListener('input', drawPreview);
+			field.addEventListener('change', function () {
+				if (field.id === 'wpspg_logo_attachment_id') {
+					window.setTimeout(refreshLogo, 100);
+				} else {
+					drawPreview();
+				}
+			});
+		});
+		dimensionSelect.addEventListener('change', drawPreview);
+		refreshLogo();
+		drawPreview();
+	}
+
+
 	function initAdminControls() {
 		initLogoSelector();
+		initLivePreview();
 		initEditorControls();
 	}
 

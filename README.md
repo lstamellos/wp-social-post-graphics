@@ -34,4 +34,10 @@ Run PHP syntax checks before packaging changes:
 find . -path './.git' -prune -o -name '*.php' -print -exec php -l {} \;
 ```
 
+When a WordPress test site is available, run the integration smoke test as well. The harness creates a fixture image, generates a square graphic plus a carousel slide in WordPress, and verifies output dimensions, attachment metadata, carousel generation, and sanitizer behavior:
+
+```bash
+WP_LOAD_PATH=/path/to/wordpress php tests/smoke-test.php
+```
+
 The WordPress.org-facing plugin metadata lives in `readme.txt`, while runtime plugin metadata lives in `wp-social-post-graphics.php`.

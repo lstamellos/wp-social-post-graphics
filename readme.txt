@@ -4,7 +4,7 @@ Tags: social media, images, open graph, posts, sharing
 Requires at least: 6.0
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 1.3.01
+Stable tag: 1.3.02
 License: GPL-3.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -48,8 +48,8 @@ The generator uses a configured custom font path when provided, otherwise it att
 
 == Changelog ==
 
-= 1.3.01 =
-* Add a live design preview on the settings screen.
+= 1.3.02 =
+* Add an integration smoke-test harness for image generation, attachment metadata, carousel slides, and sanitizer coverage.
 
 = 1.3.0a =
 * Re-release version 1.3.0 after reverting later changes.

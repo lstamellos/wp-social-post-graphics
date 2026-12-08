@@ -297,6 +297,7 @@ final class Plugin {
 						<th scope="row"><label for="wpspg_image_display_mode"><?php esc_html_e( 'Article image display', 'wp-social-post-graphics' ); ?></label></th>
 						<td>
 							<select id="wpspg_image_display_mode" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[image_display_mode]">
+								<option value="contained_in_frame_blur" <?php selected( $settings['image_display_mode'], 'contained_in_frame_blur' ); ?>><?php esc_html_e( 'Contained inside frame with blurred fill', 'wp-social-post-graphics' ); ?></option>
 								<option value="centered_contained_blur" <?php selected( $settings['image_display_mode'], 'centered_contained_blur' ); ?>><?php esc_html_e( 'Centered-contained with blurred fill', 'wp-social-post-graphics' ); ?></option>
 								<option value="fit_width_cropped" <?php selected( $settings['image_display_mode'], 'fit_width_cropped' ); ?>><?php esc_html_e( 'Cover canvas with centered crop', 'wp-social-post-graphics' ); ?></option>
 							</select>
@@ -647,7 +648,7 @@ final class Plugin {
 
 		$settings['image_display_mode'] = $this->sanitize_choice(
 			$input['image_display_mode'] ?? $defaults['image_display_mode'],
-			array( 'centered_contained_blur', 'fit_width_cropped' ),
+			array( 'centered_contained_blur', 'contained_in_frame_blur', 'fit_width_cropped' ),
 			$defaults['image_display_mode']
 		);
 
@@ -1251,21 +1252,8 @@ final class Plugin {
 			return null;
 		}
 
-		$this->copy_article_image( $image, $source_image, $width, $height, $settings['image_display_mode'] );
-		$this->draw_gradient( $image, $width, $height, $settings['overlay_color'], absint( $settings['overlay_opacity'] ), $settings['gradient_direction'] );
-
-		$safe_area        = $this->get_safe_area_insets( $dimension, $width, $height );
-		$border_padding   = absint( $settings['border_padding'] );
-		$border_thickness = absint( $settings['border_thickness'] );
-		$border_radius    = absint( $settings['border_radius'] );
-		$outline_width    = absint( $settings['frame_outline_width'] ?? 0 );
-		$accent_color     = $this->allocate_hex_color( $image, $settings['accent_color'] );
-		$outline_color    = $this->allocate_hex_color( $image, $settings['frame_outline_color'] ?? '#000000' );
-		$text_color       = $this->allocate_hex_color( $image, $settings['text_color'] );
-		$meta_bg          = $this->allocate_hex_color_alpha( $image, $settings['badge_background_color'], $this->opacity_to_gd_alpha( absint( $settings['badge_background_opacity'] ) ) );
-		$font_path        = $this->get_font_path();
-		$badge_font_path  = $this->get_font_path( 'badge_font_path' );
-		$url_font_path    = $this->get_font_path( 'url_font_path' );
+		$safe_area      = $this->get_safe_area_insets( $dimension, $width, $height );
+		$border_padding = absint( $settings['border_padding'] );
 
 		$frame_left   = $safe_area['left'] + $border_padding;
 		$frame_top    = $safe_area['top'] + $border_padding;
@@ -1281,6 +1269,20 @@ final class Plugin {
 			$frame_top    = $border_padding;
 			$frame_bottom = $height - $border_padding;
 		}
+
+		$this->copy_article_image( $image, $source_image, $width, $height, $settings['image_display_mode'], array( $frame_left, $frame_top, $frame_right, $frame_bottom ) );
+		$this->draw_gradient( $image, $width, $height, $settings['overlay_color'], absint( $settings['overlay_opacity'] ), $settings['gradient_direction'] );
+
+		$border_thickness = absint( $settings['border_thickness'] );
+		$border_radius    = absint( $settings['border_radius'] );
+		$outline_width    = absint( $settings['frame_outline_width'] ?? 0 );
+		$accent_color     = $this->allocate_hex_color( $image, $settings['accent_color'] );
+		$outline_color    = $this->allocate_hex_color( $image, $settings['frame_outline_color'] ?? '#000000' );
+		$text_color       = $this->allocate_hex_color( $image, $settings['text_color'] );
+		$meta_bg          = $this->allocate_hex_color_alpha( $image, $settings['badge_background_color'], $this->opacity_to_gd_alpha( absint( $settings['badge_background_opacity'] ) ) );
+		$font_path        = $this->get_font_path();
+		$badge_font_path  = $this->get_font_path( 'badge_font_path' );
+		$url_font_path    = $this->get_font_path( 'url_font_path' );
 
 		if ( ! empty( $settings['frame_shadow_enabled'] ) ) {
 			$shadow_color = $this->allocate_hex_color_alpha( $image, $settings['frame_shadow_color'], $this->opacity_to_gd_alpha( absint( $settings['frame_shadow_opacity'] ) ) );
@@ -1428,8 +1430,15 @@ final class Plugin {
 	 * @param int      $width  Target width.
 	 * @param int      $height Target height.
 	 * @param string   $mode   Image display mode.
+	 * @param int[]    $frame  Frame rectangle as left, top, right, bottom.
 	 */
-	private function copy_article_image( $target, $source, int $width, int $height, string $mode ): void {
+	private function copy_article_image( $target, $source, int $width, int $height, string $mode, array $frame = array() ): void {
+		if ( 'contained_in_frame_blur' === $mode && 4 === count( $frame ) ) {
+			$this->copy_distorted_blurred_background( $target, $source, $width, $height );
+			$this->copy_contain_image( $target, $source, max( 1, $frame[2] - $frame[0] ), max( 1, $frame[3] - $frame[1] ), $frame[0], $frame[1] );
+			return;
+		}
+
 		if ( 'centered_contained_blur' === $mode ) {
 			$this->copy_distorted_blurred_background( $target, $source, $width, $height );
 			$this->copy_contain_image( $target, $source, $width, $height );
@@ -1466,15 +1475,17 @@ final class Plugin {
 	 * @param resource $source Source image.
 	 * @param int      $width  Target width.
 	 * @param int      $height Target height.
+	 * @param int      $offset_x Left offset of the target area.
+	 * @param int      $offset_y Top offset of the target area.
 	 */
-	private function copy_contain_image( $target, $source, int $width, int $height ): void {
+	private function copy_contain_image( $target, $source, int $width, int $height, int $offset_x = 0, int $offset_y = 0 ): void {
 		$source_width  = imagesx( $source );
 		$source_height = imagesy( $source );
 		$scale         = min( $width / max( 1, $source_width ), $height / max( 1, $source_height ) );
 		$copy_width    = (int) round( $source_width * $scale );
 		$copy_height   = (int) round( $source_height * $scale );
-		$copy_x        = (int) round( ( $width - $copy_width ) / 2 );
-		$copy_y        = (int) round( ( $height - $copy_height ) / 2 );
+		$copy_x        = $offset_x + (int) round( ( $width - $copy_width ) / 2 );
+		$copy_y        = $offset_y + (int) round( ( $height - $copy_height ) / 2 );
 
 		imagecopyresampled( $target, $source, $copy_x, $copy_y, 0, 0, $copy_width, $copy_height, $source_width, $source_height );
 	}

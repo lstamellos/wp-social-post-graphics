@@ -2390,6 +2390,16 @@ final class Plugin {
 			return null;
 		}
 
+		/**
+		 * Filters the maximum number of source-image pixels decoded by GD.
+		 *
+		 * @param int $max_pixels Maximum pixels. Zero disables the check.
+		 */
+		$max_pixels = (int) apply_filters( 'wpspg_max_source_image_pixels', 40000000 );
+		if ( $max_pixels > 0 && (int) $info[0] * (int) $info[1] > $max_pixels ) {
+			return null;
+		}
+
 		switch ( $info['mime'] ) {
 			case 'image/jpeg':
 				return imagecreatefromjpeg( $path );

@@ -1306,7 +1306,7 @@ final class Plugin {
 		$meta_box            = $this->measure_text_box( $meta_text, $badge_font_path, $meta_size );
 		$meta_width          = min( $content_width, $meta_box['width'] + 28 );
 		$meta_height         = $meta_box['height'] + 16;
-		$footer_height       = $this->draw_logo_and_site_url( $image, $logo, $url_font_path, $settings, $width, $height, $frame_left, $frame_right, $frame_bottom, $inner_padding );
+		$footer_height       = $this->draw_logo_and_site_url( $image, $logo, $url_font_path, $settings, $width, $height, $frame_left, $frame_right, $frame_bottom, $inner_padding, $this->is_video_post( $post ) );
 		$title_bottom_margin = max( 18, (int) round( $height * 0.02 ) );
 		$title_bottom        = max(
 			$meta_top + $meta_height + $title_bottom_margin,
@@ -1937,7 +1937,7 @@ final class Plugin {
 	 * @param int           $inner_padding Content padding inside the border.
 	 * @return int Reserved footer height in pixels.
 	 */
-	private function draw_logo_and_site_url( $image, $logo, string $font_path, array $settings, int $width, int $height, int $frame_left, int $frame_right, int $frame_bottom, int $inner_padding ): int {
+	private function draw_logo_and_site_url( $image, $logo, string $font_path, array $settings, int $width, int $height, int $frame_left, int $frame_right, int $frame_bottom, int $inner_padding, bool $is_video = false ): int {
 		$text_color       = $this->allocate_hex_color( $image, $settings['text_color'] );
 		$font_size        = absint( $settings['url_font_size'] ) ?: max( 14, (int) round( $width * 0.018 ) );
 		$content_left     = $frame_left + $inner_padding;
@@ -1961,6 +1961,16 @@ final class Plugin {
 		$this->clear_border_behind_label( $image, $url_x - 10, $baseline_y - $text_height - 8, $url_x + $url_width + 10, $baseline_y + 8, $settings );
 		$this->draw_text( $image, $url, $url_x, $baseline_y, $font_size, $text_color, $font_path );
 
+		if ( $is_video ) {
+			$icon_size = max( 36, (int) round( min( $width, $height ) * 0.06 ) );
+			$icon_gap  = max( 10, (int) round( $icon_size * 0.25 ) );
+			$icon_cx   = $url_x + (int) round( $url_width / 2 );
+			$icon_cy   = $baseline_y - $text_height - 8 - $icon_gap - (int) round( $icon_size / 2 );
+			$icon_cx   = max( $content_left + (int) round( $icon_size / 2 ), min( $content_right - (int) round( $icon_size / 2 ), $icon_cx ) );
+			$this->draw_play_icon( $image, $icon_cx, $icon_cy, $icon_size, $text_color );
+			$footer_height += $icon_size + $icon_gap;
+		}
+
 		if ( ! $logo ) {
 			return $footer_height;
 		}
@@ -1981,6 +1991,56 @@ final class Plugin {
 		imagecopyresampled( $image, $logo, $logo_x, $logo_y, 0, 0, $scaled_width, $logo_max_height, $logo_width, $logo_height );
 
 		return $footer_height;
+	}
+
+	/**
+	 * Draw a circular play icon.
+	 *
+	 * @param resource $image Image resource.
+	 * @param int      $cx    Center X.
+	 * @param int      $cy    Center Y.
+	 * @param int      $size  Diameter.
+	 * @param int      $color Icon color.
+	 */
+	private function draw_play_icon( $image, int $cx, int $cy, int $size, int $color ): void {
+		$thickness = max( 2, (int) round( $size * 0.06 ) );
+		imagesetthickness( $image, $thickness );
+		imagearc( $image, $cx, $cy, $size, $size, 0, 360, $color );
+		imagesetthickness( $image, 1 );
+
+		$h = $size * 0.28;
+		$w = $size * 0.25;
+		imagefilledpolygon(
+			$image,
+			array(
+				(int) round( $cx - $w * 0.5 ), (int) round( $cy - $h ),
+				(int) round( $cx - $w * 0.5 ), (int) round( $cy + $h ),
+				(int) round( $cx + $w * 1.1 ), $cy,
+			),
+			3,
+			$color
+		);
+	}
+
+	/**
+	 * Whether a post is a video post.
+	 *
+	 * @param WP_Post $post Post object.
+	 */
+	private function is_video_post( WP_Post $post ): bool {
+		$is_video = 'video' === get_post_format( $post ) || has_block( 'core/video', $post ) || has_block( 'core-embed/youtube', $post ) || has_block( 'core-embed/vimeo', $post );
+
+		if ( ! $is_video && has_block( 'core/embed', $post ) ) {
+			$is_video = (bool) preg_match( '#<!-- wp:(?:core/)?embed[^>]*"providerNameSlug":"(?:youtube|vimeo|dailymotion|videopress|tiktok)"#', $post->post_content );
+		}
+
+		/**
+		 * Filters whether the post is treated as a video post.
+		 *
+		 * @param bool    $is_video Detected state.
+		 * @param WP_Post $post     Post object.
+		 */
+		return (bool) apply_filters( 'wpspg_is_video_post', $is_video, $post );
 	}
 
 	/**

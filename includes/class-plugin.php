@@ -115,6 +115,13 @@ final class Plugin {
 	private static $instance = null;
 
 	/**
+	 * Blurred backgrounds cached during one generation run.
+	 *
+	 * @var array<string, resource|\GdImage>
+	 */
+	private $blur_cache = array();
+
+	/**
 	 * Get the singleton instance.
 	 */
 	public static function instance(): self {
@@ -811,6 +818,10 @@ final class Plugin {
 	 * @param string $hook_suffix Current admin screen hook suffix.
 	 */
 	public function enqueue_admin_assets( string $hook_suffix ): void {
+		if ( ! in_array( $hook_suffix, array( 'settings_page_wp-social-post-graphics', 'post.php', 'post-new.php', 'upload.php' ), true ) ) {
+			return;
+		}
+
 		wp_enqueue_style(
 			'wpspg-admin',
 			WPSPG_URL . 'assets/css/admin.css',
@@ -855,7 +866,7 @@ final class Plugin {
 		}
 
 		$post_id = $this->get_request_absint( $_GET['post'] ?? 0 );
-		$has_generated_graphics = $post_id && $this->get_generated_attachment_ids( $post_id );
+		$has_generated_graphics = $post_id && $this->has_generated_attachments( $post_id );
 		wp_enqueue_media();
 		wp_enqueue_script(
 			'wpspg-admin',
@@ -958,7 +969,14 @@ final class Plugin {
 			wp_die( esc_html__( 'Badge text is required before graphics can be generated.', 'wp-social-post-graphics' ) );
 		}
 
+		$lock_key = 'wpspg_lock_' . $post_id;
+		if ( get_transient( $lock_key ) ) {
+			wp_die( esc_html__( 'Graphics are already being generated for this post. Please wait a minute and try again.', 'wp-social-post-graphics' ), '', array( 'response' => 429 ) );
+		}
+
+		set_transient( $lock_key, 1, MINUTE_IN_SECONDS );
 		$result = $this->generate_graphics_for_post( $post_id, true );
+		delete_transient( $lock_key );
 		$this->store_generation_notice( $post_id, $result );
 
 		wp_safe_redirect( $this->get_media_library_url( $post_id ) );
@@ -1052,8 +1070,12 @@ final class Plugin {
 			return;
 		}
 
+		if ( ! is_admin() && ! is_singular() ) {
+			return;
+		}
+
 		$post = get_post();
-		if ( ! $post instanceof WP_Post || ! $this->is_supported_post_type( $post->post_type ) || ! $this->get_generated_attachment_ids( $post->ID ) ) {
+		if ( ! $post instanceof WP_Post || ! $this->is_supported_post_type( $post->post_type ) || ! $this->has_generated_attachments( $post->ID ) ) {
 			return;
 		}
 
@@ -1252,8 +1274,19 @@ final class Plugin {
 			imagedestroy( $logo );
 		}
 		imagedestroy( $source_image );
+		$this->clear_blur_cache();
 
 		return $result;
+	}
+
+	/**
+	 * Free cached blurred backgrounds.
+	 */
+	private function clear_blur_cache(): void {
+		foreach ( $this->blur_cache as $cached ) {
+			imagedestroy( $cached );
+		}
+		$this->blur_cache = array();
 	}
 
 	/**
@@ -1522,6 +1555,12 @@ final class Plugin {
 	 * @param int      $height Target height.
 	 */
 	private function copy_distorted_blurred_background( $target, $source, int $width, int $height ): void {
+		$blur_key = ( is_object( $source ) ? spl_object_id( $source ) : (int) $source ) . 'x' . $width . 'x' . $height;
+		if ( isset( $this->blur_cache[ $blur_key ] ) ) {
+			imagecopy( $target, $this->blur_cache[ $blur_key ], 0, 0, 0, 0, $width, $height );
+			return;
+		}
+
 		$blur_width  = max( 1, (int) round( $width / 2 ) );
 		$blur_height = max( 1, (int) round( $height / 2 ) );
 		$blur_image  = imagecreatetruecolor( $blur_width, $blur_height );
@@ -1538,6 +1577,13 @@ final class Plugin {
 		imagefilter( $blur_image, IMG_FILTER_SMOOTH, 4 );
 		imagecopyresampled( $target, $blur_image, 0, 0, 0, 0, $width, $height, $blur_width, $blur_height );
 		imagedestroy( $blur_image );
+
+		// Keep the finished background so carousel slides sharing an image skip the 18 blur passes.
+		$cached = imagecreatetruecolor( $width, $height );
+		if ( $cached ) {
+			imagecopy( $cached, $target, 0, 0, 0, 0, $width, $height );
+			$this->blur_cache[ $blur_key ] = $cached;
+		}
 	}
 
 	/**
@@ -2407,6 +2453,27 @@ final class Plugin {
 		);
 
 		return array_map( 'absint', $query->posts );
+	}
+
+	/**
+	 * Cheap check for whether a post has any generated graphics.
+	 *
+	 * @param int $post_id Source post ID.
+	 */
+	private function has_generated_attachments( int $post_id ): bool {
+		$query = new WP_Query(
+			array(
+				'post_type'      => 'attachment',
+				'post_status'    => 'inherit',
+				'posts_per_page' => 1,
+				'fields'         => 'ids',
+				'no_found_rows'  => true,
+				'meta_key'       => self::GENERATED_FOR_META,
+				'meta_value'     => $post_id,
+			)
+		);
+
+		return ! empty( $query->posts );
 	}
 
 	/**

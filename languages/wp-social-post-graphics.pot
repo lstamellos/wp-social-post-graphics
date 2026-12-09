@@ -1,0 +1,468 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: WP Social Post Graphics 1.5.1\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"X-Domain: wp-social-post-graphics\n"
+
+msgid "Social Post Graphics"
+msgstr ""
+
+msgid "Automatic generation"
+msgstr ""
+
+msgid "Control whether Social Post Graphics should create images automatically when new posts are published. Dimensions are selected per post in the editor."
+msgstr ""
+
+msgid "Automatically generate graphics for newly published posts"
+msgstr ""
+
+msgid "Uninstall"
+msgstr ""
+
+msgid "Permanently delete all generated graphics (Media Library items and files) when the plugin is deleted"
+msgstr ""
+
+msgid "Off by default. When off, generated images stay in the Media Library after the plugin is deleted."
+msgstr ""
+
+msgid "Design"
+msgstr ""
+
+msgid "Fine-tune how generated graphics combine the featured image, brand elements, text, badges, and frame."
+msgstr ""
+
+msgid "Brand and source image"
+msgstr ""
+
+msgid "Set the reusable brand asset and choose how featured images are placed on each canvas."
+msgstr ""
+
+msgid "Logo"
+msgstr ""
+
+msgid "No logo selected."
+msgstr ""
+
+msgid "Choose or upload logo"
+msgstr ""
+
+msgid "Remove logo"
+msgstr ""
+
+msgid "Logo used in generated graphics. Choose an existing JPEG, PNG, GIF, WebP, or AVIF image from the WordPress Media Library or upload a new one. Logo changes are saved immediately."
+msgstr ""
+
+msgid "Article image display"
+msgstr ""
+
+msgid "Contained inside frame with blurred fill"
+msgstr ""
+
+msgid "Centered-contained with blurred fill"
+msgstr ""
+
+msgid "Cover canvas with centered crop"
+msgstr ""
+
+msgid "Choose how each article featured image is placed before text, backgrounds, and frame are added."
+msgstr ""
+
+msgid "Color and overlay"
+msgstr ""
+
+msgid "Control global text, frame, and readability overlay colors."
+msgstr ""
+
+msgid "Title text color"
+msgstr ""
+
+msgid "Carousel text color"
+msgstr ""
+
+msgid "Leave blank to use the title text color."
+msgstr ""
+
+msgid "Graphics frame color"
+msgstr ""
+
+msgid "Overlay color"
+msgstr ""
+
+msgid "Overlay opacity"
+msgstr ""
+
+msgid "Gradient direction"
+msgstr ""
+
+msgid "Choose where the overlay is darkest and how it fades toward the lighter edge or edges."
+msgstr ""
+
+msgid "Badges and metadata"
+msgstr ""
+
+msgid "Style category/date and site URL badges, and decide whether editors can show post dates."
+msgstr ""
+
+msgid "Badge background color"
+msgstr ""
+
+msgid "Badge background opacity"
+msgstr ""
+
+msgid "Badge background radius"
+msgstr ""
+
+msgid "Badge outline width"
+msgstr ""
+
+msgid "Badge outline color"
+msgstr ""
+
+msgid "URL background color"
+msgstr ""
+
+msgid "URL background opacity"
+msgstr ""
+
+msgid "URL background radius"
+msgstr ""
+
+msgid "Custom site URL text"
+msgstr ""
+
+msgid "Optional text to show in the generated URL badge instead of the site home URL."
+msgstr ""
+
+msgid "Typography"
+msgstr ""
+
+msgid "Optionally override fonts, sizes, and vertical placement for titles, badges, URL text, and carousel text."
+msgstr ""
+
+msgid "Title vertical alignment"
+msgstr ""
+
+msgid "Choose where the post title sits inside its available text block."
+msgstr ""
+
+msgid "Carousel text vertical alignment"
+msgstr ""
+
+msgid "Choose where carousel slide text sits inside the same available block; bottom matches the title graphic."
+msgstr ""
+
+msgid "Custom title font file path"
+msgstr ""
+
+msgid "Optional absolute path to a .ttf, .otf, or .woff file for post titles. Leave blank to use a theme font when one can be found, then the server fallback font."
+msgstr ""
+
+msgid "Title font size"
+msgstr ""
+
+msgid "Set to 0 to auto-size titles for each generated format."
+msgstr ""
+
+msgid "Category/date badge font file path"
+msgstr ""
+
+msgid "Optional absolute path to a .ttf, .otf, or .woff file used only for the category/date badge."
+msgstr ""
+
+msgid "Badge font size"
+msgstr ""
+
+msgid "Set to 0 to auto-size badge text for each generated format."
+msgstr ""
+
+msgid "URL badge font file path"
+msgstr ""
+
+msgid "Optional absolute path to a .ttf, .otf, or .woff file used only for the site URL badge."
+msgstr ""
+
+msgid "URL font size"
+msgstr ""
+
+msgid "Set to 0 to auto-size the URL badge text for each generated format."
+msgstr ""
+
+msgid "Carousel heading font file path"
+msgstr ""
+
+msgid "Optional font used for Markdown headings in carousel slide text."
+msgstr ""
+
+msgid "Carousel heading font size"
+msgstr ""
+
+msgid "Carousel body text font file path"
+msgstr ""
+
+msgid "Optional font used for paragraphs, lists, and other formatted carousel slide text."
+msgstr ""
+
+msgid "Carousel body text font size"
+msgstr ""
+
+msgid "Frame and shadows"
+msgstr ""
+
+msgid "Adjust the inset frame, outlines, and optional shadows used to add depth."
+msgstr ""
+
+msgid "Frame outline width"
+msgstr ""
+
+msgid "Frame outline color"
+msgstr ""
+
+msgid "Frame thickness"
+msgstr ""
+
+msgid "Frame padding from image edge"
+msgstr ""
+
+msgid "Frame radius"
+msgstr ""
+
+msgid "Frame line type"
+msgstr ""
+
+msgid "Solid"
+msgstr ""
+
+msgid "Dashed"
+msgstr ""
+
+msgid "Dotted"
+msgstr ""
+
+msgid "Frame drop shadow"
+msgstr ""
+
+msgid "Badge drop shadow"
+msgstr ""
+
+msgid "Title letter drop shadow"
+msgstr ""
+
+msgid "Carousel text letter drop shadow"
+msgstr ""
+
+msgid "Live preview"
+msgstr ""
+
+msgid "Preview the current design settings before generating new media files. The preview is approximate and uses sample text with the selected logo."
+msgstr ""
+
+msgid "Generated social graphic preview"
+msgstr ""
+
+msgid "Preview format"
+msgstr ""
+
+msgid "This preview updates automatically as you change the controls above. Save changes before generating production graphics."
+msgstr ""
+
+msgid "Bottom"
+msgstr ""
+
+msgid "Middle"
+msgstr ""
+
+msgid "Top"
+msgstr ""
+
+msgid "Enable drop shadow"
+msgstr ""
+
+msgid "Color"
+msgstr ""
+
+msgid "Opacity"
+msgstr ""
+
+msgid "Offset"
+msgstr ""
+
+msgid "Blur"
+msgstr ""
+
+msgid "Generate share-ready images from this post's featured image, title, category, date, logo, and site address."
+msgstr ""
+
+msgid "View social post graphics"
+msgstr ""
+
+msgid "Logo could not be saved. Please click Save Changes or choose a different image."
+msgstr ""
+
+msgid "Logo saved and will be used in newly generated graphics."
+msgstr ""
+
+msgid "Saving logo…"
+msgstr ""
+
+msgid "Logo removed from newly generated graphics."
+msgstr ""
+
+msgid "Use this logo"
+msgstr ""
+
+msgid "Badge subtitle"
+msgstr ""
+
+msgid "Generate social graphics"
+msgstr ""
+
+msgid "Choose or upload background image"
+msgstr ""
+
+msgid "Use this background image"
+msgstr ""
+
+msgid "Use default post image"
+msgstr ""
+
+msgid "Graphics to generate"
+msgstr ""
+
+msgid "Carousel slides"
+msgstr ""
+
+msgid "Add optional extra graphics. Text accepts Markdown; choose or upload a background image for each slide, or leave blank to reuse the featured image."
+msgstr ""
+
+msgid "Slide %d text"
+msgstr ""
+
+msgid "Markdown formatting is accepted and converted for generated artwork."
+msgstr ""
+
+msgid "Slide %d badge text"
+msgstr ""
+
+msgid "Optional badge for this carousel slide; leave blank to reuse the main badge subtitle."
+msgstr ""
+
+msgid "Background image"
+msgstr ""
+
+msgid "Default post image"
+msgstr ""
+
+msgid "Add carousel graphic"
+msgstr ""
+
+msgid "Image #%d"
+msgstr ""
+
+msgid "Optional. Leave blank to use the post category."
+msgstr ""
+
+msgid "You are not allowed to update plugin settings."
+msgstr ""
+
+msgid "Please choose a supported raster image file."
+msgstr ""
+
+msgid "You are not allowed to generate graphics for this post."
+msgstr ""
+
+msgid "Graphics are already being generated for this post. Please wait a minute and try again."
+msgstr ""
+
+msgid "Warning: deleting this plugin will permanently delete all generated social graphics (Media Library items and files) on this site. You can turn this off under Settings > Social Post Graphics."
+msgstr ""
+
+msgid "Deleting Social Post Graphics will also PERMANENTLY DELETE all generated graphics (Media Library items and files) on this site. This cannot be undone. Continue?"
+msgstr ""
+
+msgid "No social media graphics were generated."
+msgstr ""
+
+msgid "Generated %1$d social media graphics. %2$s"
+msgstr ""
+
+msgid "Open the generated graphics"
+msgstr ""
+
+msgid "View generated social post graphics"
+msgstr ""
+
+msgid "Post not found."
+msgstr ""
+
+msgid "Badge text is required before graphics can be generated."
+msgstr ""
+
+msgid "The PHP GD extension is required to generate social graphics."
+msgstr ""
+
+msgid "This post needs a featured image before graphics can be generated."
+msgstr ""
+
+msgid "The featured image file could not be found."
+msgstr ""
+
+msgid "The featured image file is too large to process safely."
+msgstr ""
+
+msgid "The featured image format is not supported by this server."
+msgstr ""
+
+msgid "The generated graphics directory could not be created."
+msgstr ""
+
+msgid "Could not compose %s graphic."
+msgstr ""
+
+msgid "Could not write %s graphic."
+msgstr ""
+
+msgid "Could not add %s graphic to the Media Library."
+msgstr ""
+
+msgid "Untitled"
+msgstr ""
+
+msgid "Carousel slide %d"
+msgstr ""
+
+msgid "Badge text"
+msgstr ""
+
+msgid "Required one-line subtitle or description for the badge. Use the checkboxes to fill it from post metadata, then edit as needed."
+msgstr ""
+
+msgid "Selected logo could not be previewed."
+msgstr ""
+
+msgid "Use post category"
+msgstr ""
+
+msgid "Use post tags"
+msgstr ""
+
+msgid "Use post date"
+msgstr ""
+
+msgid "Bottom to top"
+msgstr ""
+
+msgid "Top to bottom"
+msgstr ""
+
+msgid "Left to right"
+msgstr ""
+
+msgid "Right to left"
+msgstr ""
+
+msgid "Dark center to light edges vertical"
+msgstr ""
+
+msgid "Dark center to light edges horizontal"
+msgstr ""

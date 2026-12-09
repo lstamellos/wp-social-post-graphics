@@ -221,6 +221,17 @@ final class Updater {
 			return new \WP_Error( 'wpspg_download_failed', __( 'The update package could not be downloaded from GitHub.', 'wp-social-post-graphics' ) );
 		}
 
+		// Refuse anything that is not a zip archive (e.g. an HTML error page).
+		$handle = fopen( $file, 'rb' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen
+		$magic  = $handle ? (string) fread( $handle, 4 ) : ''; // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fread
+		if ( $handle ) {
+			fclose( $handle ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
+		}
+		if ( 0 !== strpos( $magic, 'PK' ) ) {
+			wp_delete_file( $file );
+			return new \WP_Error( 'wpspg_bad_package', __( 'The downloaded update is not a valid zip archive.', 'wp-social-post-graphics' ) );
+		}
+
 		return $file;
 	}
 

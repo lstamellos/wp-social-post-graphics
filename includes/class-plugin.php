@@ -151,6 +151,8 @@ final class Plugin {
 		add_action( 'after_plugin_row_' . plugin_basename( WPSPG_FILE ), array( $this, 'render_uninstall_warning_row' ), 10, 0 );
 		add_action( 'admin_footer-plugins.php', array( $this, 'render_uninstall_confirm_script' ) );
 		add_action( 'admin_notices', array( $this, 'render_admin_notice' ) );
+		add_action( 'admin_notices', array( $this, 'render_media_filter_notice' ) );
+		add_filter( 'plugin_action_links_' . plugin_basename( WPSPG_FILE ), array( $this, 'add_plugin_action_links' ) );
 		add_action( 'admin_bar_menu', array( $this, 'add_admin_bar_gallery_button' ), 90 );
 		add_action( 'pre_get_posts', array( $this, 'filter_generated_media_library' ) );
 		add_filter( 'ajax_query_attachments_args', array( $this, 'filter_generated_media_grid' ) );
@@ -167,6 +169,19 @@ final class Plugin {
 	 * Register image sizes that match enabled social media outputs.
 	 */
 	public function register_image_sizes(): void {
+		/**
+		 * Whether to register the social image sizes site-wide.
+		 *
+		 * Registering them makes WordPress create six extra cropped files for every
+		 * upload on the site, so it is off by default. The plugin renders graphics
+		 * itself and does not need them.
+		 *
+		 * @param bool $register Whether to register the sizes.
+		 */
+		if ( ! apply_filters( 'wpspg_register_image_sizes', false ) ) {
+			return;
+		}
+
 		foreach ( self::DIMENSIONS as $key => $dimension ) {
 			add_image_size( 'wpspg-' . $key, $dimension['width'], $dimension['height'], true );
 		}
@@ -833,7 +848,17 @@ final class Plugin {
 			<p><a class="button" href="<?php echo esc_url( $this->get_media_library_url( $post->ID ) ); ?>" target="_blank" rel="noopener"><?php esc_html_e( 'View social post graphics', 'wp-social-post-graphics' ); ?></a></p>
 			<ul class="wpspg-generated-list">
 				<?php foreach ( $generated_ids as $attachment_id ) : ?>
-					<li><?php echo esc_html( get_post_meta( $attachment_id, self::DIMENSION_META, true ) ); ?></li>
+					<li>
+						<?php
+						$full_url = wp_get_attachment_url( $attachment_id );
+						$thumb    = wp_get_attachment_image( $attachment_id, 'thumbnail', false, array( 'loading' => 'lazy' ) );
+						$label    = $this->get_generated_dimension_label( (string) get_post_meta( $attachment_id, self::DIMENSION_META, true ) );
+						if ( $thumb && $full_url ) {
+							echo '<a href="' . esc_url( $full_url ) . '" target="_blank" rel="noopener">' . $thumb . '</a>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+						}
+						?>
+						<span><?php echo esc_html( $label ); ?></span>
+					</li>
 				<?php endforeach; ?>
 			</ul>
 		<?php endif; ?>
@@ -896,10 +921,15 @@ final class Plugin {
 		$post_id = $this->get_request_absint( $_GET['post'] ?? 0 );
 		$has_generated_graphics = $post_id && $this->has_generated_attachments( $post_id );
 		wp_enqueue_media();
+		$script_deps = array( 'media-editor', 'media-views' );
+		if ( function_exists( 'use_block_editor_for_post_type' ) && use_block_editor_for_post_type( $screen->post_type ) ) {
+			// Block editor panel only; the classic editor does not need these packages.
+			$script_deps = array_merge( $script_deps, array( 'wp-components', 'wp-data', 'wp-edit-post', 'wp-element', 'wp-i18n', 'wp-plugins' ) );
+		}
 		wp_enqueue_script(
 			'wpspg-admin',
 			WPSPG_URL . 'assets/js/admin.js',
-			array( 'media-editor', 'media-views', 'wp-components', 'wp-data', 'wp-edit-post', 'wp-element', 'wp-i18n', 'wp-plugins' ),
+			$script_deps,
 			$this->get_asset_version( 'assets/js/admin.js' ),
 			true
 		);
@@ -1106,7 +1136,70 @@ final class Plugin {
 			return;
 		}
 
+		$lock_key = 'wpspg_lock_' . $post_id;
+		if ( get_transient( $lock_key ) ) {
+			// A manual run is in progress; try again shortly instead of racing it.
+			if ( ! wp_next_scheduled( 'wpspg_generate_async', array( $post_id ) ) ) {
+				wp_schedule_single_event( time() + MINUTE_IN_SECONDS, 'wpspg_generate_async', array( $post_id ) );
+			}
+			return;
+		}
+
+		set_transient( $lock_key, 1, 5 * MINUTE_IN_SECONDS );
 		$this->generate_graphics_for_post( $post_id, true );
+		delete_transient( $lock_key );
+	}
+
+	/**
+	 * Add a Settings link to the plugin row.
+	 *
+	 * @param array<int|string, string> $links Existing action links.
+	 * @return array<int|string, string>
+	 */
+	public function add_plugin_action_links( $links ): array {
+		$links = is_array( $links ) ? $links : array();
+
+		if ( current_user_can( 'manage_options' ) ) {
+			array_unshift(
+				$links,
+				'<a href="' . esc_url( admin_url( 'options-general.php?page=wp-social-post-graphics' ) ) . '">' . esc_html__( 'Settings', 'wp-social-post-graphics' ) . '</a>'
+			);
+		}
+
+		return $links;
+	}
+
+	/**
+	 * Explain the filtered Media Library view and offer a way out of it.
+	 */
+	public function render_media_filter_notice(): void {
+		if ( 'upload.php' !== ( $GLOBALS['pagenow'] ?? '' ) ) {
+			return;
+		}
+
+		$post_id = $this->get_request_absint( $_GET['wpspg_post'] ?? 0 );
+		if ( ! $this->current_user_can_view_generated_for_post( $post_id ) ) {
+			return;
+		}
+
+		$edit_link = get_edit_post_link( $post_id, 'raw' );
+		?>
+		<div class="notice notice-info wpspg-filter-notice">
+			<p>
+				<?php
+				printf(
+					/* translators: %s: post title */
+					esc_html__( 'Showing social graphics generated for “%s”.', 'wp-social-post-graphics' ),
+					esc_html( get_the_title( $post_id ) )
+				);
+				?>
+				<a href="<?php echo esc_url( admin_url( 'upload.php' ) ); ?>"><?php esc_html_e( 'Show all media', 'wp-social-post-graphics' ); ?></a>
+				<?php if ( $edit_link ) : ?>
+					| <a href="<?php echo esc_url( $edit_link ); ?>"><?php esc_html_e( 'Back to the post', 'wp-social-post-graphics' ); ?></a>
+				<?php endif; ?>
+			</p>
+		</div>
+		<?php
 	}
 
 	/**
@@ -1306,6 +1399,12 @@ final class Plugin {
 			$result['errors'][] = esc_html__( 'The generated graphics directory could not be created.', 'wp-social-post-graphics' );
 			imagedestroy( $source_image );
 			return $result;
+		}
+
+		// Prevent directory listings of generated files.
+		$index_file = trailingslashit( $uploads['basedir'] ) . 'wp-social-post-graphics/index.php';
+		if ( ! file_exists( $index_file ) ) {
+			@file_put_contents( $index_file, "<?php\n// Silence is golden.\n" ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged,WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
 		}
 
 		$settings = $this->get_settings();
@@ -2500,7 +2599,17 @@ final class Plugin {
 	private function refresh_attachment_metadata( int $attachment_id, string $file_path ): void {
 		require_once ABSPATH . 'wp-admin/includes/image.php';
 
+		$limit_sizes = static function ( $sizes ) {
+			$allowed = (array) apply_filters( 'wpspg_generated_image_sizes', array( 'thumbnail', 'medium' ) );
+
+			return array_intersect_key( (array) $sizes, array_flip( $allowed ) );
+		};
+
+		// Generated graphics are final artwork; skip the site's other thumbnail sizes.
+		add_filter( 'intermediate_image_sizes_advanced', $limit_sizes, PHP_INT_MAX );
 		$metadata = wp_generate_attachment_metadata( $attachment_id, $file_path );
+		remove_filter( 'intermediate_image_sizes_advanced', $limit_sizes, PHP_INT_MAX );
+
 		if ( is_array( $metadata ) ) {
 			wp_update_attachment_metadata( $attachment_id, $metadata );
 		}

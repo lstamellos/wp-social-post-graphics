@@ -4,7 +4,7 @@ Tags: social media, images, open graph, posts, sharing
 Requires at least: 6.0
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 1.5.2
+Stable tag: 1.5.3
 License: GPL-3.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -47,6 +47,13 @@ The plugin can generate Open Graph/Facebook/LinkedIn landscape, X/Twitter landsc
 The generator uses a configured custom font path when provided, otherwise it attempts to locate a font in the active theme before falling back to a server font.
 
 == Changelog ==
+
+= 1.5.3 =
+* Performance: stop registering six large social image sizes site-wide (they made every upload on the site create six extra files); generated graphics now only get thumbnail and medium previews.
+* Performance: the block editor scripts are no longer loaded in the classic editor.
+* Fix: automatic (background) and manual generation no longer run at the same time for the same post.
+* Security: update packages are checked to be real zip archives; generated graphics folder gets an index file to prevent directory listings.
+* Interface: Settings link on the Plugins screen, generated graphics previews in the classic editor box, a notice with a way back when the Media Library is filtered to one post, and a character counter on the badge field.
 
 = 1.5.2 =
 * Fix: the badge field no longer blocks saving posts in the classic editor; an empty badge falls back to the post category.

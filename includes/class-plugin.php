@@ -1994,6 +1994,42 @@ final class Plugin {
 	}
 
 	/**
+	 * Draw the bundled play icon PNG (white, transparent) tinted to the icon color.
+	 *
+	 * @param resource $image Image resource.
+	 * @param int      $cx    Center X.
+	 * @param int      $cy    Center Y.
+	 * @param int      $size  Diameter.
+	 * @param int      $color Icon color.
+	 * @return bool Whether the bundled icon was drawn.
+	 */
+	private function draw_play_icon_from_file( $image, int $cx, int $cy, int $size, int $color ): bool {
+		$path = WPSPG_PATH . 'assets/images/play-icon.png';
+
+		if ( ! is_readable( $path ) || ! function_exists( 'imagecreatefrompng' ) || ! function_exists( 'imagefilter' ) ) {
+			return false;
+		}
+
+		$icon = @imagecreatefrompng( $path ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+		if ( ! $icon ) {
+			return false;
+		}
+
+		imagealphablending( $icon, false );
+		imagesavealpha( $icon, true );
+
+		// The source is white, so adding (target - 255) per channel recolors it and keeps alpha.
+		$rgb = imagecolorsforindex( $image, $color );
+		imagefilter( $icon, IMG_FILTER_COLORIZE, $rgb['red'] - 255, $rgb['green'] - 255, $rgb['blue'] - 255, 0 );
+
+		imagealphablending( $image, true );
+		imagecopyresampled( $image, $icon, $cx - (int) floor( $size / 2 ), $cy - (int) floor( $size / 2 ), 0, 0, $size, $size, imagesx( $icon ), imagesy( $icon ) );
+		imagedestroy( $icon );
+
+		return true;
+	}
+
+	/**
 	 * Draw a circular play icon.
 	 *
 	 * @param resource $image Image resource.
@@ -2003,23 +2039,58 @@ final class Plugin {
 	 * @param int      $color Icon color.
 	 */
 	private function draw_play_icon( $image, int $cx, int $cy, int $size, int $color ): void {
-		$thickness = max( 2, (int) round( $size * 0.06 ) );
-		imagesetthickness( $image, $thickness );
-		imagearc( $image, $cx, $cy, $size, $size, 0, 360, $color );
-		imagesetthickness( $image, 1 );
+		if ( $this->draw_play_icon_from_file( $image, $cx, $cy, $size, $color ) ) {
+			return;
+		}
 
-		$h = $size * 0.28;
-		$w = $size * 0.25;
+		$scale     = 4;
+		$thickness = max( 2, (int) round( $size * 0.06 ) );
+		$pad       = 2;
+		$box       = $size + ( $pad * 2 );
+		$left      = $cx - (int) floor( $box / 2 );
+		$top       = $cy - (int) floor( $box / 2 );
+		$layer     = imagecreatetruecolor( $box * $scale, $box * $scale );
+
+		if ( ! $layer ) {
+			return;
+		}
+
+		// Draw on a supersampled transparent layer, then downscale for smooth edges.
+		imagealphablending( $layer, false );
+		imagesavealpha( $layer, true );
+		$transparent = imagecolorallocatealpha( $layer, 0, 0, 0, 127 );
+		imagefilledrectangle( $layer, 0, 0, ( $box * $scale ) - 1, ( $box * $scale ) - 1, $transparent );
+
+		$rgb  = imagecolorsforindex( $image, $color );
+		$fill = imagecolorallocatealpha( $layer, $rgb['red'], $rgb['green'], $rgb['blue'], $rgb['alpha'] ?? 0 );
+		$mid  = (int) round( ( $box * $scale ) / 2 );
+
+		// Ring: filled outer disc with a transparent inner disc cut out.
+		$outer = $size * $scale;
+		$inner = max( 1, ( $size - ( $thickness * 2 ) ) * $scale );
+		imagefilledellipse( $layer, $mid, $mid, $outer, $outer, $fill );
+		imagefilledellipse( $layer, $mid, $mid, $inner, $inner, $transparent );
+
+		// Triangle.
+		$h = $size * 0.28 * $scale;
+		$w = $size * 0.25 * $scale;
+		imagealphablending( $layer, true );
+		if ( function_exists( 'imageantialias' ) ) {
+			imageantialias( $layer, true );
+		}
 		imagefilledpolygon(
-			$image,
+			$layer,
 			array(
-				(int) round( $cx - $w * 0.5 ), (int) round( $cy - $h ),
-				(int) round( $cx - $w * 0.5 ), (int) round( $cy + $h ),
-				(int) round( $cx + $w * 1.1 ), $cy,
+				(int) round( $mid - $w * 0.5 ), (int) round( $mid - $h ),
+				(int) round( $mid - $w * 0.5 ), (int) round( $mid + $h ),
+				(int) round( $mid + $w * 1.1 ), $mid,
 			),
 			3,
-			$color
+			$fill
 		);
+
+		imagecopyresampled( $image, $layer, $left, $top, 0, 0, $box, $box, $box * $scale, $box * $scale );
+		imagedestroy( $layer );
 	}
 
 	/**

@@ -2751,7 +2751,7 @@ final class Plugin {
 	private function get_default_category_badge_text( WP_Post $post ): string {
 		$categories = get_the_category( $post->ID );
 
-		return $categories ? $categories[0]->name : get_post_type( $post );
+		return $categories ? wp_specialchars_decode( $categories[0]->name, ENT_QUOTES ) : get_post_type( $post );
 	}
 
 	/**
@@ -3141,7 +3141,7 @@ final class Plugin {
 		}
 
 		// Avoid walking the whole theme tree on every request.
-		$cache_key = 'wpspg_theme_font_' . md5( $directory );
+		$cache_key = 'wpspg_theme_font_v2_' . md5( $directory );
 		$cached    = get_transient( $cache_key );
 		if ( is_string( $cached ) ) {
 			if ( '' === $cached ) {
@@ -3160,6 +3160,44 @@ final class Plugin {
 	}
 
 	/**
+	 * Check that a font actually draws Latin and Greek letters.
+	 *
+	 * @param string $font_path Resolved font path.
+	 */
+	private function font_renders_text( string $font_path ): bool {
+		if ( ! function_exists( 'imagettftext' ) ) {
+			return true;
+		}
+
+		foreach ( array( 'Hg', 'Αλ' ) as $sample ) {
+			$image = imagecreatetruecolor( 80, 50 );
+			if ( ! $image ) {
+				return true;
+			}
+
+			imagefill( $image, 0, 0, imagecolorallocate( $image, 0, 0, 0 ) );
+			imagettftext( $image, 28, 0, 4, 40, imagecolorallocate( $image, 255, 255, 255 ), $font_path, $sample );
+
+			$drawn = false;
+			for ( $x = 0; $x < 80 && ! $drawn; $x += 2 ) {
+				for ( $y = 0; $y < 50; $y += 2 ) {
+					if ( ( imagecolorat( $image, $x, $y ) & 0xFF ) > 128 ) {
+						$drawn = true;
+						break;
+					}
+				}
+			}
+			imagedestroy( $image );
+
+			if ( ! $drawn ) {
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	/**
 	 * Walk a directory tree for the first usable font.
 	 *
 	 * @param string $directory Directory to search.
@@ -3170,6 +3208,10 @@ final class Plugin {
 			$iterator = new RecursiveIteratorIterator( new RecursiveDirectoryIterator( $directory ) );
 			foreach ( $iterator as $file ) {
 				$font = $file->isFile() ? $this->resolve_font_path( $file->getPathname() ) : '';
+				if ( $font && ! $this->font_renders_text( $font ) ) {
+					// Icon fonts (e.g. theme icon sets) load fine but draw no letters.
+					continue;
+				}
 				if ( $font ) {
 					return array( 'font' => $font, 'source' => $file->getPathname() );
 				}
@@ -3388,6 +3430,11 @@ final class Plugin {
 	 * @param mixed $value Raw text.
 	 */
 	public function sanitize_category_badge_text( $value ): string {
+		// Term names are stored HTML-encoded (e.g. "A &amp; B"); keep the badge as plain text.
+		if ( is_scalar( $value ) ) {
+			$value = wp_specialchars_decode( (string) $value, ENT_QUOTES );
+		}
+
 		return $this->sanitize_limited_text( $value, 120 );
 	}
 
@@ -3696,6 +3743,8 @@ final class Plugin {
 	private function get_badge_source_values( int $post_id ): array {
 		$categories = wp_get_post_terms( $post_id, 'category', array( 'fields' => 'names' ) );
 		$tags       = wp_get_post_terms( $post_id, 'post_tag', array( 'fields' => 'names' ) );
+		$categories = is_wp_error( $categories ) ? $categories : array_map( 'wp_specialchars_decode', $categories );
+		$tags       = is_wp_error( $tags ) ? $tags : array_map( 'wp_specialchars_decode', $tags );
 
 		return array(
 			'category' => array(

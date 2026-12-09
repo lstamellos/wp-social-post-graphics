@@ -136,6 +136,7 @@ final class Plugin {
 	 * Register WordPress hooks.
 	 */
 	private function __construct() {
+		add_action( 'init', array( $this, 'load_textdomain' ) );
 		add_action( 'init', array( $this, 'register_image_sizes' ) );
 		add_action( 'init', array( $this, 'register_article_badge_meta' ) );
 		add_action( 'admin_init', array( $this, 'register_settings' ) );
@@ -153,6 +154,13 @@ final class Plugin {
 		add_action( 'admin_bar_menu', array( $this, 'add_admin_bar_gallery_button' ), 90 );
 		add_action( 'pre_get_posts', array( $this, 'filter_generated_media_library' ) );
 		add_filter( 'ajax_query_attachments_args', array( $this, 'filter_generated_media_grid' ) );
+	}
+
+	/**
+	 * Load bundled translations.
+	 */
+	public function load_textdomain(): void {
+		load_plugin_textdomain( 'wp-social-post-graphics', false, dirname( plugin_basename( WPSPG_FILE ) ) . '/languages' );
 	}
 
 	/**
@@ -912,6 +920,21 @@ final class Plugin {
 				'chooseSlideImageText' => esc_html__( 'Choose or upload background image', 'wp-social-post-graphics' ),
 				'useSlideImageText'    => esc_html__( 'Use this background image', 'wp-social-post-graphics' ),
 				'removeSlideImageText' => esc_html__( 'Use default post image', 'wp-social-post-graphics' ),
+				'dimensionsLabel' => esc_html__( 'Graphics to generate', 'wp-social-post-graphics' ),
+				'carouselTitle' => esc_html__( 'Carousel slides', 'wp-social-post-graphics' ),
+				'carouselHelp' => esc_html__( 'Add optional extra graphics. Text accepts Markdown; choose or upload a background image for each slide, or leave blank to reuse the featured image.', 'wp-social-post-graphics' ),
+				/* translators: %d: slide number */
+				'slideTextLabel' => esc_html__( 'Slide %d text', 'wp-social-post-graphics' ),
+				'slideTextHelp' => esc_html__( 'Markdown formatting is accepted and converted for generated artwork.', 'wp-social-post-graphics' ),
+				/* translators: %d: slide number */
+				'slideBadgeLabel' => esc_html__( 'Slide %d badge text', 'wp-social-post-graphics' ),
+				'slideBadgeHelp' => esc_html__( 'Optional badge for this carousel slide; leave blank to reuse the main badge subtitle.', 'wp-social-post-graphics' ),
+				'backgroundImageLabel' => esc_html__( 'Background image', 'wp-social-post-graphics' ),
+				'defaultImageText' => esc_html__( 'Default post image', 'wp-social-post-graphics' ),
+				'addSlideText' => esc_html__( 'Add carousel graphic', 'wp-social-post-graphics' ),
+				/* translators: %d: image attachment ID */
+				'imageNumberText' => esc_html__( 'Image #%d', 'wp-social-post-graphics' ),
+				'badgeHelp' => esc_html__( 'Optional. Leave blank to use the post category.', 'wp-social-post-graphics' ),
 			)
 		);
 	}
@@ -977,9 +1000,7 @@ final class Plugin {
 			$this->update_post_dimensions( $post_id, wp_unslash( $_GET['wpspg_dimensions'] ?? array() ) );
 		}
 
-		if ( '' === $this->get_category_badge_override( $post_id ) ) {
-			wp_die( esc_html__( 'Badge text is required before graphics can be generated.', 'wp-social-post-graphics' ) );
-		}
+		$this->ensure_badge_text( $post_id );
 
 		$lock_key = 'wpspg_lock_' . $post_id;
 		if ( get_transient( $lock_key ) ) {
@@ -1095,17 +1116,25 @@ final class Plugin {
 		}
 
 		delete_transient( self::NOTICE_PREFIX . $user_id );
-		$class = empty( $notice['errors'] ) ? 'notice notice-success is-dismissible' : 'notice notice-warning is-dismissible';
+		if ( empty( $notice['errors'] ) ) {
+			$class = 'notice notice-success is-dismissible';
+		} else {
+			$class = absint( $notice['count'] ) > 0 ? 'notice notice-warning is-dismissible' : 'notice notice-error is-dismissible';
+		}
 		?>
 		<div class="<?php echo esc_attr( $class ); ?>">
 			<p>
 				<?php
+				if ( 0 === absint( $notice['count'] ) ) {
+					esc_html_e( 'No social media graphics were generated.', 'wp-social-post-graphics' );
+				} else {
 				printf(
 					/* translators: 1: generated count, 2: media library URL */
 					esc_html__( 'Generated %1$d social media graphics. %2$s', 'wp-social-post-graphics' ),
 					absint( $notice['count'] ),
 					'<a href="' . esc_url( $notice['url'] ) . '" target="_blank" rel="noopener">' . esc_html__( 'Open the generated graphics', 'wp-social-post-graphics' ) . '</a>'
 				);
+				}
 				?>
 			</p>
 			<?php if ( ! empty( $notice['errors'] ) ) : ?>
@@ -1223,7 +1252,7 @@ final class Plugin {
 			return $result;
 		}
 
-		if ( '' === $this->get_category_badge_override( $post_id ) ) {
+		if ( ! $this->ensure_badge_text( $post_id ) ) {
 			$result['errors'][] = esc_html__( 'Badge text is required before graphics can be generated.', 'wp-social-post-graphics' );
 			return $result;
 		}
@@ -2370,7 +2399,7 @@ final class Plugin {
 		<div class="wpspg-category-badge-field">
 			<?php wp_nonce_field( 'wpspg_category_badge_' . $post_id, 'wpspg_category_badge_nonce' ); ?>
 			<label for="wpspg_category_badge_text"><?php esc_html_e( 'Badge text', 'wp-social-post-graphics' ); ?></label>
-			<input type="text" id="wpspg_category_badge_text" name="wpspg_category_badge_text" value="<?php echo esc_attr( $this->get_category_badge_override( $post_id ) ); ?>" maxlength="120" class="widefat wpspg-category-badge-input" required />
+			<input type="text" id="wpspg_category_badge_text" name="wpspg_category_badge_text" value="<?php echo esc_attr( $this->get_category_badge_override( $post_id ) ); ?>" maxlength="120" class="widefat wpspg-category-badge-input" />
 			<div class="wpspg-badge-source-options">
 				<?php foreach ( $badge_sources as $source_key => $source ) : ?>
 					<label><input type="checkbox" class="wpspg-badge-source-checkbox" value="<?php echo esc_attr( $source['value'] ); ?>" data-wpspg-source="<?php echo esc_attr( $source_key ); ?>" /> <?php echo esc_html( $source['label'] ); ?></label>
@@ -2574,6 +2603,27 @@ final class Plugin {
 		$label = $this->get_category_badge_override( $post->ID );
 
 		return strtoupper( $this->decode_text_for_image( $label ) );
+	}
+
+	/**
+	 * Make sure a post has badge text, falling back to its category (or post type).
+	 *
+	 * @param int $post_id Post ID.
+	 * @return bool Whether badge text is available.
+	 */
+	private function ensure_badge_text( int $post_id ): bool {
+		if ( '' !== $this->get_category_badge_override( $post_id ) ) {
+			return true;
+		}
+
+		$post = get_post( $post_id );
+		if ( ! $post instanceof WP_Post ) {
+			return false;
+		}
+
+		$this->update_category_badge_override( $post_id, $this->get_default_category_badge_text( $post ) );
+
+		return '' !== $this->get_category_badge_override( $post_id );
 	}
 
 	/**

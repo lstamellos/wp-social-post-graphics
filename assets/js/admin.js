@@ -60,10 +60,22 @@
 			return;
 		}
 
+		var maxLength = parseInt(config.maxBadgeLength || 120, 10);
+		var counter = document.createElement('span');
+		counter.className = 'wpspg-badge-counter';
+		counter.setAttribute('aria-hidden', 'true');
+		input.parentNode.insertBefore(counter, input.nextSibling);
+
+		function updateCounter() {
+			counter.textContent = input.value.length + ' / ' + maxLength;
+		}
+
 		updateGenerateButtonUrls(input.value);
+		updateCounter();
 		input.addEventListener('input', function () {
 			input.value = limitBadgeText(input.value);
 			updateGenerateButtonUrls(input.value);
+			updateCounter();
 		});
 
 		document.querySelectorAll('.wpspg-badge-source-checkbox').forEach(function (checkbox) {
@@ -71,6 +83,7 @@
 				var values = Array.prototype.slice.call(document.querySelectorAll('.wpspg-badge-source-checkbox:checked')).map(function (checked) { return checked.value; }).filter(Boolean);
 				input.value = limitBadgeText(values.join(' · '));
 				updateGenerateButtonUrls(input.value);
+				updateCounter();
 			});
 		});
 

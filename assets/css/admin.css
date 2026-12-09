@@ -280,3 +280,34 @@
 		grid-template-columns: 1fr;
 	}
 }
+
+.wpspg-badge-counter {
+	display: block;
+	margin: 2px 0 6px;
+	color: #646970;
+	font-size: 12px;
+	text-align: right;
+}
+
+.wpspg-generated-list {
+	display: grid;
+	grid-template-columns: repeat(2, 1fr);
+	gap: 8px;
+	margin: 8px 0 0;
+	padding: 0;
+	list-style: none;
+}
+
+.wpspg-generated-list li {
+	margin: 0;
+	font-size: 11px;
+	line-height: 1.3;
+}
+
+.wpspg-generated-list img {
+	display: block;
+	width: 100%;
+	height: auto;
+	margin-bottom: 2px;
+	border: 1px solid #c3c4c7;
+}

@@ -115,6 +115,13 @@ final class Plugin {
 	private static $instance = null;
 
 	/**
+	 * Blurred backgrounds cached during one generation run.
+	 *
+	 * @var array<string, resource|\GdImage>
+	 */
+	private $blur_cache = array();
+
+	/**
 	 * Get the singleton instance.
 	 */
 	public static function instance(): self {
@@ -139,6 +146,9 @@ final class Plugin {
 		add_action( 'wp_ajax_wpspg_save_logo', array( $this, 'handle_save_logo_request' ) );
 		add_action( 'save_post', array( $this, 'save_article_badge_options' ) );
 		add_action( 'transition_post_status', array( $this, 'generate_when_published' ), 10, 3 );
+		add_action( 'wpspg_generate_async', array( $this, 'run_async_generation' ) );
+		add_action( 'after_plugin_row_' . plugin_basename( WPSPG_FILE ), array( $this, 'render_uninstall_warning_row' ), 10, 0 );
+		add_action( 'admin_footer-plugins.php', array( $this, 'render_uninstall_confirm_script' ) );
 		add_action( 'admin_notices', array( $this, 'render_admin_notice' ) );
 		add_action( 'admin_bar_menu', array( $this, 'add_admin_bar_gallery_button' ), 90 );
 		add_action( 'pre_get_posts', array( $this, 'filter_generated_media_library' ) );
@@ -271,6 +281,15 @@ final class Plugin {
 						<input type="checkbox" id="wpspg_auto_generate_enabled" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[auto_generate_enabled]" value="1" <?php checked( $settings['auto_generate_enabled'] ); ?> />
 						<?php esc_html_e( 'Automatically generate graphics for newly published posts', 'wp-social-post-graphics' ); ?>
 					</label>
+				</div>
+
+				<div class="wpspg-settings-card">
+					<h2><?php esc_html_e( 'Uninstall', 'wp-social-post-graphics' ); ?></h2>
+					<label for="wpspg_delete_graphics_on_uninstall">
+						<input type="checkbox" id="wpspg_delete_graphics_on_uninstall" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[delete_graphics_on_uninstall]" value="1" <?php checked( ! empty( $settings['delete_graphics_on_uninstall'] ) ); ?> />
+						<?php esc_html_e( 'Permanently delete all generated graphics (Media Library items and files) when the plugin is deleted', 'wp-social-post-graphics' ); ?>
+					</label>
+					<p class="description"><?php esc_html_e( 'Off by default. When off, generated images stay in the Media Library after the plugin is deleted.', 'wp-social-post-graphics' ); ?></p>
 				</div>
 
 				<div class="wpspg-settings-card">
@@ -592,6 +611,7 @@ final class Plugin {
 		$settings = $defaults;
 
 		$settings['auto_generate_enabled'] = ! empty( $input['auto_generate_enabled'] );
+		$settings['delete_graphics_on_uninstall'] = ! empty( $input['delete_graphics_on_uninstall'] );
 
 		if ( ! isset( $input['overlay_color'] ) && isset( $input['gradient_color'] ) ) {
 			$input['overlay_color'] = $input['gradient_color'];
@@ -810,6 +830,10 @@ final class Plugin {
 	 * @param string $hook_suffix Current admin screen hook suffix.
 	 */
 	public function enqueue_admin_assets( string $hook_suffix ): void {
+		if ( ! in_array( $hook_suffix, array( 'settings_page_wp-social-post-graphics', 'post.php', 'post-new.php', 'upload.php' ), true ) ) {
+			return;
+		}
+
 		wp_enqueue_style(
 			'wpspg-admin',
 			WPSPG_URL . 'assets/css/admin.css',
@@ -854,7 +878,7 @@ final class Plugin {
 		}
 
 		$post_id = $this->get_request_absint( $_GET['post'] ?? 0 );
-		$has_generated_graphics = $post_id && $this->get_generated_attachment_ids( $post_id );
+		$has_generated_graphics = $post_id && $this->has_generated_attachments( $post_id );
 		wp_enqueue_media();
 		wp_enqueue_script(
 			'wpspg-admin',
@@ -957,7 +981,14 @@ final class Plugin {
 			wp_die( esc_html__( 'Badge text is required before graphics can be generated.', 'wp-social-post-graphics' ) );
 		}
 
+		$lock_key = 'wpspg_lock_' . $post_id;
+		if ( get_transient( $lock_key ) ) {
+			wp_die( esc_html__( 'Graphics are already being generated for this post. Please wait a minute and try again.', 'wp-social-post-graphics' ), '', array( 'response' => 429 ) );
+		}
+
+		set_transient( $lock_key, 1, MINUTE_IN_SECONDS );
 		$result = $this->generate_graphics_for_post( $post_id, true );
+		delete_transient( $lock_key );
 		$this->store_generation_notice( $post_id, $result );
 
 		wp_safe_redirect( $this->get_media_library_url( $post_id ) );
@@ -980,8 +1011,73 @@ final class Plugin {
 			return;
 		}
 
-		$result = $this->generate_graphics_for_post( $post->ID, true );
-		$this->store_generation_notice( $post->ID, $result );
+		// Rendering many images inside the publish request risks timeouts on imports, REST and cron.
+		if ( ! wp_next_scheduled( 'wpspg_generate_async', array( $post->ID ) ) ) {
+			wp_schedule_single_event( time() + 5, 'wpspg_generate_async', array( $post->ID ) );
+		}
+	}
+
+	/**
+	 * Whether deleting the plugin will also delete generated graphics.
+	 */
+	private function will_delete_graphics_on_uninstall(): bool {
+		return current_user_can( 'delete_plugins' ) && ! empty( $this->get_settings()['delete_graphics_on_uninstall'] );
+	}
+
+	/**
+	 * Show a warning under the plugin row when uninstall will delete graphics.
+	 */
+	public function render_uninstall_warning_row(): void {
+		if ( ! $this->will_delete_graphics_on_uninstall() ) {
+			return;
+		}
+
+		?>
+		<tr class="plugin-update-tr active"><td colspan="4" class="plugin-update colspanchange">
+			<div class="notice inline notice-warning notice-alt"><p>
+				<?php esc_html_e( 'Warning: deleting this plugin will permanently delete all generated social graphics (Media Library items and files) on this site. You can turn this off under Settings > Social Post Graphics.', 'wp-social-post-graphics' ); ?>
+			</p></div>
+		</td></tr>
+		<?php
+	}
+
+	/**
+	 * Ask for explicit confirmation before deleting the plugin when graphics will be removed.
+	 */
+	public function render_uninstall_confirm_script(): void {
+		if ( ! $this->will_delete_graphics_on_uninstall() ) {
+			return;
+		}
+
+		$basename = plugin_basename( WPSPG_FILE );
+		$message  = __( 'Deleting Social Post Graphics will also PERMANENTLY DELETE all generated graphics (Media Library items and files) on this site. This cannot be undone. Continue?', 'wp-social-post-graphics' );
+		?>
+		<script>
+		document.addEventListener('click', function (event) {
+			var link = event.target.closest ? event.target.closest('tr[data-plugin="<?php echo esc_js( $basename ); ?>"] .delete a') : null;
+			if (link && !window.confirm(<?php echo wp_json_encode( $message ); ?>)) {
+				event.preventDefault();
+				event.stopImmediatePropagation();
+			}
+		}, true);
+		</script>
+		<?php
+	}
+
+	/**
+	 * Generate graphics in a background cron event after publishing.
+	 *
+	 * @param int $post_id Source post ID.
+	 */
+	public function run_async_generation( $post_id ): void {
+		$post_id = absint( $post_id );
+		$post    = $post_id ? get_post( $post_id ) : null;
+
+		if ( ! $post instanceof WP_Post || 'publish' !== $post->post_status || ! $this->is_supported_post_type( $post->post_type ) ) {
+			return;
+		}
+
+		$this->generate_graphics_for_post( $post_id, true );
 	}
 
 	/**
@@ -1033,8 +1129,12 @@ final class Plugin {
 			return;
 		}
 
+		if ( ! is_admin() && ! is_singular() ) {
+			return;
+		}
+
 		$post = get_post();
-		if ( ! $post instanceof WP_Post || ! $this->is_supported_post_type( $post->post_type ) || ! $this->get_generated_attachment_ids( $post->ID ) ) {
+		if ( ! $post instanceof WP_Post || ! $this->is_supported_post_type( $post->post_type ) || ! $this->has_generated_attachments( $post->ID ) ) {
 			return;
 		}
 
@@ -1112,6 +1212,10 @@ final class Plugin {
 			'count'  => 0,
 			'errors' => array(),
 		);
+
+		if ( function_exists( 'wp_raise_memory_limit' ) ) {
+			wp_raise_memory_limit( 'image' );
+		}
 
 		$post = get_post( $post_id );
 		if ( ! $post instanceof WP_Post ) {
@@ -1229,8 +1333,19 @@ final class Plugin {
 			imagedestroy( $logo );
 		}
 		imagedestroy( $source_image );
+		$this->clear_blur_cache();
 
 		return $result;
+	}
+
+	/**
+	 * Free cached blurred backgrounds.
+	 */
+	private function clear_blur_cache(): void {
+		foreach ( $this->blur_cache as $cached ) {
+			imagedestroy( $cached );
+		}
+		$this->blur_cache = array();
 	}
 
 	/**
@@ -1499,6 +1614,12 @@ final class Plugin {
 	 * @param int      $height Target height.
 	 */
 	private function copy_distorted_blurred_background( $target, $source, int $width, int $height ): void {
+		$blur_key = ( is_object( $source ) ? spl_object_id( $source ) : (int) $source ) . 'x' . $width . 'x' . $height;
+		if ( isset( $this->blur_cache[ $blur_key ] ) ) {
+			imagecopy( $target, $this->blur_cache[ $blur_key ], 0, 0, 0, 0, $width, $height );
+			return;
+		}
+
 		$blur_width  = max( 1, (int) round( $width / 2 ) );
 		$blur_height = max( 1, (int) round( $height / 2 ) );
 		$blur_image  = imagecreatetruecolor( $blur_width, $blur_height );
@@ -1515,6 +1636,13 @@ final class Plugin {
 		imagefilter( $blur_image, IMG_FILTER_SMOOTH, 4 );
 		imagecopyresampled( $target, $blur_image, 0, 0, 0, 0, $width, $height, $blur_width, $blur_height );
 		imagedestroy( $blur_image );
+
+		// Keep the finished background so carousel slides sharing an image skip the 18 blur passes.
+		$cached = imagecreatetruecolor( $width, $height );
+		if ( $cached ) {
+			imagecopy( $cached, $target, 0, 0, 0, 0, $width, $height );
+			$this->blur_cache[ $blur_key ] = $cached;
+		}
 	}
 
 	/**
@@ -2387,6 +2515,27 @@ final class Plugin {
 	}
 
 	/**
+	 * Cheap check for whether a post has any generated graphics.
+	 *
+	 * @param int $post_id Source post ID.
+	 */
+	private function has_generated_attachments( int $post_id ): bool {
+		$query = new WP_Query(
+			array(
+				'post_type'      => 'attachment',
+				'post_status'    => 'inherit',
+				'posts_per_page' => 1,
+				'fields'         => 'ids',
+				'no_found_rows'  => true,
+				'meta_key'       => self::GENERATED_FOR_META,
+				'meta_value'     => $post_id,
+			)
+		);
+
+		return ! empty( $query->posts );
+	}
+
+	/**
 	 * Get one generated attachment ID by dimension.
 	 *
 	 * @param int    $post_id       Source post ID.
@@ -2750,7 +2899,27 @@ final class Plugin {
 	 * Resolve the font used for generated graphics.
 	 */
 	private function get_font_path( string $setting_key = 'custom_font_path' ): string {
+		static $memo = array();
+
 		$settings = $this->get_settings();
+		$filtered = apply_filters( 'wpspg_font_path', '' );
+		$memo_key = md5( $setting_key . '|' . wp_json_encode( array( $settings[ $setting_key ] ?? '', $settings['custom_font_path'] ?? '', is_string( $filtered ) ? $filtered : '', get_stylesheet(), get_template() ) ) );
+
+		if ( ! isset( $memo[ $memo_key ] ) || ( '' !== $memo[ $memo_key ] && ! is_readable( $memo[ $memo_key ] ) ) ) {
+			$memo[ $memo_key ] = $this->locate_font_path( $setting_key, $settings, $filtered );
+		}
+
+		return $memo[ $memo_key ];
+	}
+
+	/**
+	 * Locate the font path for a setting without per-request memoization.
+	 *
+	 * @param string               $setting_key Setting key.
+	 * @param array<string, mixed> $settings    Plugin settings.
+	 * @param mixed                $filtered    Value of the wpspg_font_path filter.
+	 */
+	private function locate_font_path( string $setting_key, array $settings, $filtered ): string {
 		$font     = '';
 
 		if ( isset( $settings[ $setting_key ] ) && is_string( $settings[ $setting_key ] ) ) {
@@ -2765,7 +2934,6 @@ final class Plugin {
 			return $font;
 		}
 
-		$filtered = apply_filters( 'wpspg_font_path', '' );
 		if ( is_string( $filtered ) ) {
 			$font = $this->resolve_font_path( $filtered );
 			if ( $font ) {
@@ -2805,19 +2973,45 @@ final class Plugin {
 			return '';
 		}
 
+		// Avoid walking the whole theme tree on every request.
+		$cache_key = 'wpspg_theme_font_' . md5( $directory );
+		$cached    = get_transient( $cache_key );
+		if ( is_string( $cached ) ) {
+			if ( '' === $cached ) {
+				return '';
+			}
+			$font = $this->resolve_font_path( $cached );
+			if ( $font ) {
+				return $font;
+			}
+		}
+
+		$found = $this->scan_directory_for_font( $directory );
+		set_transient( $cache_key, $found ? wp_normalize_path( $found['source'] ) : '', $found ? DAY_IN_SECONDS : HOUR_IN_SECONDS );
+
+		return $found ? $found['font'] : '';
+	}
+
+	/**
+	 * Walk a directory tree for the first usable font.
+	 *
+	 * @param string $directory Directory to search.
+	 * @return array{font:string,source:string}|null
+	 */
+	private function scan_directory_for_font( string $directory ): ?array {
 		try {
 			$iterator = new RecursiveIteratorIterator( new RecursiveDirectoryIterator( $directory ) );
 			foreach ( $iterator as $file ) {
 				$font = $file->isFile() ? $this->resolve_font_path( $file->getPathname() ) : '';
 				if ( $font ) {
-					return $font;
+					return array( 'font' => $font, 'source' => $file->getPathname() );
 				}
 			}
 		} catch ( \UnexpectedValueException $exception ) {
-			return '';
+			return null;
 		}
 
-		return '';
+		return null;
 	}
 
 	/**
@@ -2875,6 +3069,11 @@ final class Plugin {
 	 * @param string $path Readable WOFF file path.
 	 */
 	private function convert_woff_to_ttf( string $path ): string {
+		$cache_path = $this->get_converted_font_cache_path( $path );
+		if ( is_readable( $cache_path ) ) {
+			return $cache_path;
+		}
+
 		$source = @file_get_contents( $path );
 		if ( false === $source || strlen( $source ) < 44 || 'wOFF' !== substr( $source, 0, 4 ) ) {
 			return '';
@@ -2888,11 +3087,6 @@ final class Plugin {
 		$num_tables = (int) $header['num_tables'];
 		if ( 0 >= $num_tables || strlen( $source ) < 44 + ( $num_tables * 20 ) ) {
 			return '';
-		}
-
-		$cache_path = $this->get_converted_font_cache_path( $path );
-		if ( is_readable( $cache_path ) ) {
-			return $cache_path;
 		}
 
 		$tables = array();
@@ -2914,7 +3108,7 @@ final class Plugin {
 
 			$table_data = substr( $source, $offset, $comp_length );
 			if ( $comp_length < $orig_length ) {
-				$decompressed = function_exists( 'gzuncompress' ) ? @gzuncompress( $table_data ) : false;
+				$decompressed = function_exists( 'gzuncompress' ) ? @gzuncompress( $table_data, $orig_length ) : false;
 				if ( false === $decompressed ) {
 					return '';
 				}
@@ -3100,6 +3294,9 @@ final class Plugin {
 			$text     = wp_kses_post( (string) ( $slide['text'] ?? '' ) );
 			$badge    = $this->sanitize_limited_text( (string) ( $slide['badge'] ?? '' ), 120 );
 			$image_id = absint( $slide['image_id'] ?? 0 );
+			if ( $image_id && ! $this->can_use_carousel_image( $image_id ) ) {
+				$image_id = 0;
+			}
 			if ( '' === trim( wp_strip_all_tags( $text ) ) && '' === $badge && ! $image_id ) {
 				continue;
 			}
@@ -3112,6 +3309,22 @@ final class Plugin {
 		}
 
 		return array_slice( $slides, 0, 10 );
+	}
+
+	/**
+	 * Check that the current user may use an attachment as a carousel background.
+	 *
+	 * Without a logged-in user (cron, CLI) the check is skipped, since values were
+	 * validated when they were saved.
+	 *
+	 * @param int $attachment_id Attachment ID.
+	 */
+	private function can_use_carousel_image( int $attachment_id ): bool {
+		if ( 'attachment' !== get_post_type( $attachment_id ) || ! wp_attachment_is_image( $attachment_id ) ) {
+			return false;
+		}
+
+		return ! is_user_logged_in() || current_user_can( 'read_post', $attachment_id ) || current_user_can( 'edit_post', $attachment_id );
 	}
 
 	/**
@@ -3531,6 +3744,7 @@ final class Plugin {
 		return array(
 			'dimensions'                => array_keys( self::DIMENSIONS ),
 			'auto_generate_enabled'     => true,
+			'delete_graphics_on_uninstall' => false,
 			'date_display_enabled'     => false,
 			'text_color'                => '#ffffff',
 			'carousel_text_color'       => '',

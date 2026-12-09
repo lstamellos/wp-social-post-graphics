@@ -297,6 +297,7 @@ final class Plugin {
 						<th scope="row"><label for="wpspg_image_display_mode"><?php esc_html_e( 'Article image display', 'wp-social-post-graphics' ); ?></label></th>
 						<td>
 							<select id="wpspg_image_display_mode" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[image_display_mode]">
+								<option value="contained_in_frame_blur" <?php selected( $settings['image_display_mode'], 'contained_in_frame_blur' ); ?>><?php esc_html_e( 'Contained inside frame with blurred fill', 'wp-social-post-graphics' ); ?></option>
 								<option value="centered_contained_blur" <?php selected( $settings['image_display_mode'], 'centered_contained_blur' ); ?>><?php esc_html_e( 'Centered-contained with blurred fill', 'wp-social-post-graphics' ); ?></option>
 								<option value="fit_width_cropped" <?php selected( $settings['image_display_mode'], 'fit_width_cropped' ); ?>><?php esc_html_e( 'Cover canvas with centered crop', 'wp-social-post-graphics' ); ?></option>
 							</select>
@@ -647,7 +648,7 @@ final class Plugin {
 
 		$settings['image_display_mode'] = $this->sanitize_choice(
 			$input['image_display_mode'] ?? $defaults['image_display_mode'],
-			array( 'centered_contained_blur', 'fit_width_cropped' ),
+			array( 'centered_contained_blur', 'contained_in_frame_blur', 'fit_width_cropped' ),
 			$defaults['image_display_mode']
 		);
 
@@ -1251,21 +1252,8 @@ final class Plugin {
 			return null;
 		}
 
-		$this->copy_article_image( $image, $source_image, $width, $height, $settings['image_display_mode'] );
-		$this->draw_gradient( $image, $width, $height, $settings['overlay_color'], absint( $settings['overlay_opacity'] ), $settings['gradient_direction'] );
-
-		$safe_area        = $this->get_safe_area_insets( $dimension, $width, $height );
-		$border_padding   = absint( $settings['border_padding'] );
-		$border_thickness = absint( $settings['border_thickness'] );
-		$border_radius    = absint( $settings['border_radius'] );
-		$outline_width    = absint( $settings['frame_outline_width'] ?? 0 );
-		$accent_color     = $this->allocate_hex_color( $image, $settings['accent_color'] );
-		$outline_color    = $this->allocate_hex_color( $image, $settings['frame_outline_color'] ?? '#000000' );
-		$text_color       = $this->allocate_hex_color( $image, $settings['text_color'] );
-		$meta_bg          = $this->allocate_hex_color_alpha( $image, $settings['badge_background_color'], $this->opacity_to_gd_alpha( absint( $settings['badge_background_opacity'] ) ) );
-		$font_path        = $this->get_font_path();
-		$badge_font_path  = $this->get_font_path( 'badge_font_path' );
-		$url_font_path    = $this->get_font_path( 'url_font_path' );
+		$safe_area      = $this->get_safe_area_insets( $dimension, $width, $height );
+		$border_padding = absint( $settings['border_padding'] );
 
 		$frame_left   = $safe_area['left'] + $border_padding;
 		$frame_top    = $safe_area['top'] + $border_padding;
@@ -1281,6 +1269,20 @@ final class Plugin {
 			$frame_top    = $border_padding;
 			$frame_bottom = $height - $border_padding;
 		}
+
+		$this->copy_article_image( $image, $source_image, $width, $height, $settings['image_display_mode'], array( $frame_left, $frame_top, $frame_right, $frame_bottom ) );
+		$this->draw_gradient( $image, $width, $height, $settings['overlay_color'], absint( $settings['overlay_opacity'] ), $settings['gradient_direction'] );
+
+		$border_thickness = absint( $settings['border_thickness'] );
+		$border_radius    = absint( $settings['border_radius'] );
+		$outline_width    = absint( $settings['frame_outline_width'] ?? 0 );
+		$accent_color     = $this->allocate_hex_color( $image, $settings['accent_color'] );
+		$outline_color    = $this->allocate_hex_color( $image, $settings['frame_outline_color'] ?? '#000000' );
+		$text_color       = $this->allocate_hex_color( $image, $settings['text_color'] );
+		$meta_bg          = $this->allocate_hex_color_alpha( $image, $settings['badge_background_color'], $this->opacity_to_gd_alpha( absint( $settings['badge_background_opacity'] ) ) );
+		$font_path        = $this->get_font_path();
+		$badge_font_path  = $this->get_font_path( 'badge_font_path' );
+		$url_font_path    = $this->get_font_path( 'url_font_path' );
 
 		if ( ! empty( $settings['frame_shadow_enabled'] ) ) {
 			$shadow_color = $this->allocate_hex_color_alpha( $image, $settings['frame_shadow_color'], $this->opacity_to_gd_alpha( absint( $settings['frame_shadow_opacity'] ) ) );
@@ -1304,7 +1306,7 @@ final class Plugin {
 		$meta_box            = $this->measure_text_box( $meta_text, $badge_font_path, $meta_size );
 		$meta_width          = min( $content_width, $meta_box['width'] + 28 );
 		$meta_height         = $meta_box['height'] + 16;
-		$footer_height       = $this->draw_logo_and_site_url( $image, $logo, $url_font_path, $settings, $width, $height, $frame_left, $frame_right, $frame_bottom, $inner_padding );
+		$footer_height       = $this->draw_logo_and_site_url( $image, $logo, $url_font_path, $settings, $width, $height, $frame_left, $frame_right, $frame_bottom, $inner_padding, $this->is_video_post( $post ) );
 		$title_bottom_margin = max( 18, (int) round( $height * 0.02 ) );
 		$title_bottom        = max(
 			$meta_top + $meta_height + $title_bottom_margin,
@@ -1428,8 +1430,15 @@ final class Plugin {
 	 * @param int      $width  Target width.
 	 * @param int      $height Target height.
 	 * @param string   $mode   Image display mode.
+	 * @param int[]    $frame  Frame rectangle as left, top, right, bottom.
 	 */
-	private function copy_article_image( $target, $source, int $width, int $height, string $mode ): void {
+	private function copy_article_image( $target, $source, int $width, int $height, string $mode, array $frame = array() ): void {
+		if ( 'contained_in_frame_blur' === $mode && 4 === count( $frame ) ) {
+			$this->copy_distorted_blurred_background( $target, $source, $width, $height );
+			$this->copy_contain_image( $target, $source, max( 1, $frame[2] - $frame[0] ), max( 1, $frame[3] - $frame[1] ), $frame[0], $frame[1] );
+			return;
+		}
+
 		if ( 'centered_contained_blur' === $mode ) {
 			$this->copy_distorted_blurred_background( $target, $source, $width, $height );
 			$this->copy_contain_image( $target, $source, $width, $height );
@@ -1466,15 +1475,17 @@ final class Plugin {
 	 * @param resource $source Source image.
 	 * @param int      $width  Target width.
 	 * @param int      $height Target height.
+	 * @param int      $offset_x Left offset of the target area.
+	 * @param int      $offset_y Top offset of the target area.
 	 */
-	private function copy_contain_image( $target, $source, int $width, int $height ): void {
+	private function copy_contain_image( $target, $source, int $width, int $height, int $offset_x = 0, int $offset_y = 0 ): void {
 		$source_width  = imagesx( $source );
 		$source_height = imagesy( $source );
 		$scale         = min( $width / max( 1, $source_width ), $height / max( 1, $source_height ) );
 		$copy_width    = (int) round( $source_width * $scale );
 		$copy_height   = (int) round( $source_height * $scale );
-		$copy_x        = (int) round( ( $width - $copy_width ) / 2 );
-		$copy_y        = (int) round( ( $height - $copy_height ) / 2 );
+		$copy_x        = $offset_x + (int) round( ( $width - $copy_width ) / 2 );
+		$copy_y        = $offset_y + (int) round( ( $height - $copy_height ) / 2 );
 
 		imagecopyresampled( $target, $source, $copy_x, $copy_y, 0, 0, $copy_width, $copy_height, $source_width, $source_height );
 	}
@@ -1926,7 +1937,7 @@ final class Plugin {
 	 * @param int           $inner_padding Content padding inside the border.
 	 * @return int Reserved footer height in pixels.
 	 */
-	private function draw_logo_and_site_url( $image, $logo, string $font_path, array $settings, int $width, int $height, int $frame_left, int $frame_right, int $frame_bottom, int $inner_padding ): int {
+	private function draw_logo_and_site_url( $image, $logo, string $font_path, array $settings, int $width, int $height, int $frame_left, int $frame_right, int $frame_bottom, int $inner_padding, bool $is_video = false ): int {
 		$text_color       = $this->allocate_hex_color( $image, $settings['text_color'] );
 		$font_size        = absint( $settings['url_font_size'] ) ?: max( 14, (int) round( $width * 0.018 ) );
 		$content_left     = $frame_left + $inner_padding;
@@ -1950,6 +1961,16 @@ final class Plugin {
 		$this->clear_border_behind_label( $image, $url_x - 10, $baseline_y - $text_height - 8, $url_x + $url_width + 10, $baseline_y + 8, $settings );
 		$this->draw_text( $image, $url, $url_x, $baseline_y, $font_size, $text_color, $font_path );
 
+		if ( $is_video ) {
+			$icon_size = max( 36, (int) round( min( $width, $height ) * 0.06 ) );
+			$icon_gap  = max( 10, (int) round( $icon_size * 0.25 ) );
+			$icon_cx   = $url_x + (int) round( $url_width / 2 );
+			$icon_cy   = $baseline_y - $text_height - 8 - $icon_gap - (int) round( $icon_size / 2 );
+			$icon_cx   = max( $content_left + (int) round( $icon_size / 2 ), min( $content_right - (int) round( $icon_size / 2 ), $icon_cx ) );
+			$this->draw_play_icon( $image, $icon_cx, $icon_cy, $icon_size, $text_color );
+			$footer_height += $icon_size + $icon_gap;
+		}
+
 		if ( ! $logo ) {
 			return $footer_height;
 		}
@@ -1970,6 +1991,140 @@ final class Plugin {
 		imagecopyresampled( $image, $logo, $logo_x, $logo_y, 0, 0, $scaled_width, $logo_max_height, $logo_width, $logo_height );
 
 		return $footer_height;
+	}
+
+	/**
+	 * Draw the bundled play icon PNG (white, transparent) tinted to the icon color.
+	 *
+	 * @param resource $image Image resource.
+	 * @param int      $cx    Center X.
+	 * @param int      $cy    Center Y.
+	 * @param int      $size  Diameter.
+	 * @param int      $color Icon color.
+	 * @return bool Whether the bundled icon was drawn.
+	 */
+	private function draw_play_icon_from_file( $image, int $cx, int $cy, int $size, int $color ): bool {
+		$path = WPSPG_PATH . 'assets/images/play-icon.png';
+
+		if ( ! is_readable( $path ) || ! function_exists( 'imagecreatefrompng' ) || ! function_exists( 'imagefilter' ) ) {
+			return false;
+		}
+
+		$icon = @imagecreatefrompng( $path ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+		if ( ! $icon ) {
+			return false;
+		}
+
+		imagealphablending( $icon, false );
+		imagesavealpha( $icon, true );
+
+		// The source is white, so adding (target - 255) per channel recolors it and keeps alpha.
+		$rgb = imagecolorsforindex( $image, $color );
+		imagefilter( $icon, IMG_FILTER_COLORIZE, $rgb['red'] - 255, $rgb['green'] - 255, $rgb['blue'] - 255, 0 );
+
+		imagealphablending( $image, true );
+		imagecopyresampled( $image, $icon, $cx - (int) floor( $size / 2 ), $cy - (int) floor( $size / 2 ), 0, 0, $size, $size, imagesx( $icon ), imagesy( $icon ) );
+		imagedestroy( $icon );
+
+		return true;
+	}
+
+	/**
+	 * Draw a circular play icon.
+	 *
+	 * @param resource $image Image resource.
+	 * @param int      $cx    Center X.
+	 * @param int      $cy    Center Y.
+	 * @param int      $size  Diameter.
+	 * @param int      $color Icon color.
+	 */
+	private function draw_play_icon( $image, int $cx, int $cy, int $size, int $color ): void {
+		if ( $this->draw_play_icon_from_file( $image, $cx, $cy, $size, $color ) ) {
+			return;
+		}
+
+		$scale     = 4;
+		$thickness = max( 2, (int) round( $size * 0.06 ) );
+		$pad       = 2;
+		$box       = $size + ( $pad * 2 );
+		$left      = $cx - (int) floor( $box / 2 );
+		$top       = $cy - (int) floor( $box / 2 );
+		$layer     = imagecreatetruecolor( $box * $scale, $box * $scale );
+
+		if ( ! $layer ) {
+			return;
+		}
+
+		// Draw on a supersampled transparent layer, then downscale for smooth edges.
+		imagealphablending( $layer, false );
+		imagesavealpha( $layer, true );
+		$transparent = imagecolorallocatealpha( $layer, 0, 0, 0, 127 );
+		imagefilledrectangle( $layer, 0, 0, ( $box * $scale ) - 1, ( $box * $scale ) - 1, $transparent );
+
+		$rgb  = imagecolorsforindex( $image, $color );
+		$fill = imagecolorallocatealpha( $layer, $rgb['red'], $rgb['green'], $rgb['blue'], $rgb['alpha'] ?? 0 );
+		$mid  = (int) round( ( $box * $scale ) / 2 );
+
+		// Ring: filled outer disc with a transparent inner disc cut out.
+		$outer = $size * $scale;
+		$inner = max( 1, ( $size - ( $thickness * 2 ) ) * $scale );
+		imagefilledellipse( $layer, $mid, $mid, $outer, $outer, $fill );
+		imagefilledellipse( $layer, $mid, $mid, $inner, $inner, $transparent );
+
+		// Triangle.
+		$h = $size * 0.28 * $scale;
+		$w = $size * 0.25 * $scale;
+		imagealphablending( $layer, true );
+		if ( function_exists( 'imageantialias' ) ) {
+			imageantialias( $layer, true );
+		}
+		imagefilledpolygon(
+			$layer,
+			array(
+				(int) round( $mid - $w * 0.5 ), (int) round( $mid - $h ),
+				(int) round( $mid - $w * 0.5 ), (int) round( $mid + $h ),
+				(int) round( $mid + $w * 1.1 ), $mid,
+			),
+			3,
+			$fill
+		);
+
+		imagecopyresampled( $image, $layer, $left, $top, 0, 0, $box, $box, $box * $scale, $box * $scale );
+		imagedestroy( $layer );
+	}
+
+	/**
+	 * Whether a post is a video post.
+	 *
+	 * @param WP_Post $post Post object.
+	 */
+	private function is_video_post( WP_Post $post ): bool {
+		$is_video = 'video' === get_post_format( $post ) || has_block( 'core/video', $post ) || has_block( 'core-embed/youtube', $post ) || has_block( 'core-embed/vimeo', $post );
+
+		if ( ! $is_video && has_block( 'core/embed', $post ) ) {
+			$is_video = (bool) preg_match( '#<!-- wp:(?:core/)?embed[^>]*"providerNameSlug":"(?:youtube|vimeo|dailymotion|videopress|tiktok)"#', $post->post_content );
+		}
+
+		if ( ! $is_video ) {
+			$content  = (string) $post->post_content;
+			$is_video = (bool) preg_match(
+				'#<video\b|<iframe[^>]+(?:youtube|youtu\.be|vimeo|dailymotion|facebook\.com/plugins/video|player\.)|\[(?:video|youtube|vimeo)\b|(?:youtube\.com/(?:watch|embed|shorts|live)|youtu\.be/|vimeo\.com/\d|dailymotion\.com/video|facebook\.com/[^\s"\'<]*/videos/|fb\.watch/)#i',
+				$content
+			);
+		}
+
+		if ( ! $is_video ) {
+			$video_types = (array) apply_filters( 'wpspg_video_post_types', array( 'video', 'videos' ), $post );
+			$is_video    = in_array( $post->post_type, $video_types, true ) || has_term( array( 'video', 'videos', 'βίντεο', 'βιντεο' ), array( 'category', 'post_tag' ), $post );
+		}
+
+		/**
+		 * Filters whether the post is treated as a video post.
+		 *
+		 * @param bool    $is_video Detected state.
+		 * @param WP_Post $post     Post object.
+		 */
+		return (bool) apply_filters( 'wpspg_is_video_post', $is_video, $post );
 	}
 
 	/**
@@ -2316,6 +2471,16 @@ final class Plugin {
 
 		$info = getimagesize( $path );
 		if ( ! $info ) {
+			return null;
+		}
+
+		/**
+		 * Filters the maximum number of source-image pixels decoded by GD.
+		 *
+		 * @param int $max_pixels Maximum pixels. Zero disables the check.
+		 */
+		$max_pixels = (int) apply_filters( 'wpspg_max_source_image_pixels', 40000000 );
+		if ( $max_pixels > 0 && (int) $info[0] * (int) $info[1] > $max_pixels ) {
 			return null;
 		}
 

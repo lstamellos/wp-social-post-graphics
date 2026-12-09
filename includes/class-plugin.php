@@ -3469,7 +3469,15 @@ final class Plugin {
 	 * @param int $post_id Post ID.
 	 */
 	private function get_category_badge_override( int $post_id ): string {
-		return $this->sanitize_category_badge_text( get_post_meta( $post_id, self::CATEGORY_BADGE_META, true ) );
+		$stored = get_post_meta( $post_id, self::CATEGORY_BADGE_META, true );
+		$text   = $this->sanitize_category_badge_text( $stored );
+
+		// Self-heal values saved HTML-encoded by earlier versions so the editor (which reads the meta directly) shows plain text.
+		if ( is_string( $stored ) && '' !== $stored && $stored !== $text ) {
+			update_post_meta( $post_id, self::CATEGORY_BADGE_META, $text );
+		}
+
+		return $text;
 	}
 
 	/**

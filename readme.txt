@@ -4,7 +4,7 @@ Tags: social media, images, open graph, posts, sharing
 Requires at least: 6.0
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 1.5.3
+Stable tag: 1.5.4
 License: GPL-3.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -47,6 +47,9 @@ The plugin can generate Open Graph/Facebook/LinkedIn landscape, X/Twitter landsc
 The generator uses a configured custom font path when provided, otherwise it attempts to locate a font in the active theme before falling back to a server font.
 
 == Changelog ==
+
+= 1.5.4 =
+* Fix: when no readable font is configured, the automatic theme font search no longer picks icon fonts that draw no letters (graphics came out without title or badge text). Fonts must render Latin and Greek letters, otherwise the next candidate or the system font is used.
 
 = 1.5.3 =
 * Performance: stop registering six large social image sizes site-wide (they made every upload on the site create six extra files); generated graphics now only get thumbnail and medium previews.

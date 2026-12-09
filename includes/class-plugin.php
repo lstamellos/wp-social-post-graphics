@@ -3141,7 +3141,7 @@ final class Plugin {
 		}
 
 		// Avoid walking the whole theme tree on every request.
-		$cache_key = 'wpspg_theme_font_' . md5( $directory );
+		$cache_key = 'wpspg_theme_font_v2_' . md5( $directory );
 		$cached    = get_transient( $cache_key );
 		if ( is_string( $cached ) ) {
 			if ( '' === $cached ) {
@@ -3160,6 +3160,44 @@ final class Plugin {
 	}
 
 	/**
+	 * Check that a font actually draws Latin and Greek letters.
+	 *
+	 * @param string $font_path Resolved font path.
+	 */
+	private function font_renders_text( string $font_path ): bool {
+		if ( ! function_exists( 'imagettftext' ) ) {
+			return true;
+		}
+
+		foreach ( array( 'Hg', 'Αλ' ) as $sample ) {
+			$image = imagecreatetruecolor( 80, 50 );
+			if ( ! $image ) {
+				return true;
+			}
+
+			imagefill( $image, 0, 0, imagecolorallocate( $image, 0, 0, 0 ) );
+			imagettftext( $image, 28, 0, 4, 40, imagecolorallocate( $image, 255, 255, 255 ), $font_path, $sample );
+
+			$drawn = false;
+			for ( $x = 0; $x < 80 && ! $drawn; $x += 2 ) {
+				for ( $y = 0; $y < 50; $y += 2 ) {
+					if ( ( imagecolorat( $image, $x, $y ) & 0xFF ) > 128 ) {
+						$drawn = true;
+						break;
+					}
+				}
+			}
+			imagedestroy( $image );
+
+			if ( ! $drawn ) {
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	/**
 	 * Walk a directory tree for the first usable font.
 	 *
 	 * @param string $directory Directory to search.
@@ -3170,6 +3208,10 @@ final class Plugin {
 			$iterator = new RecursiveIteratorIterator( new RecursiveDirectoryIterator( $directory ) );
 			foreach ( $iterator as $file ) {
 				$font = $file->isFile() ? $this->resolve_font_path( $file->getPathname() ) : '';
+				if ( $font && ! $this->font_renders_text( $font ) ) {
+					// Icon fonts (e.g. theme icon sets) load fine but draw no letters.
+					continue;
+				}
 				if ( $font ) {
 					return array( 'font' => $font, 'source' => $file->getPathname() );
 				}

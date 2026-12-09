@@ -147,6 +147,8 @@ final class Plugin {
 		add_action( 'save_post', array( $this, 'save_article_badge_options' ) );
 		add_action( 'transition_post_status', array( $this, 'generate_when_published' ), 10, 3 );
 		add_action( 'wpspg_generate_async', array( $this, 'run_async_generation' ) );
+		add_action( 'after_plugin_row_' . plugin_basename( WPSPG_FILE ), array( $this, 'render_uninstall_warning_row' ), 10, 0 );
+		add_action( 'admin_footer-plugins.php', array( $this, 'render_uninstall_confirm_script' ) );
 		add_action( 'admin_notices', array( $this, 'render_admin_notice' ) );
 		add_action( 'admin_bar_menu', array( $this, 'add_admin_bar_gallery_button' ), 90 );
 		add_action( 'pre_get_posts', array( $this, 'filter_generated_media_library' ) );
@@ -1013,6 +1015,53 @@ final class Plugin {
 		if ( ! wp_next_scheduled( 'wpspg_generate_async', array( $post->ID ) ) ) {
 			wp_schedule_single_event( time() + 5, 'wpspg_generate_async', array( $post->ID ) );
 		}
+	}
+
+	/**
+	 * Whether deleting the plugin will also delete generated graphics.
+	 */
+	private function will_delete_graphics_on_uninstall(): bool {
+		return current_user_can( 'delete_plugins' ) && ! empty( $this->get_settings()['delete_graphics_on_uninstall'] );
+	}
+
+	/**
+	 * Show a warning under the plugin row when uninstall will delete graphics.
+	 */
+	public function render_uninstall_warning_row(): void {
+		if ( ! $this->will_delete_graphics_on_uninstall() ) {
+			return;
+		}
+
+		?>
+		<tr class="plugin-update-tr active"><td colspan="4" class="plugin-update colspanchange">
+			<div class="notice inline notice-warning notice-alt"><p>
+				<?php esc_html_e( 'Warning: deleting this plugin will permanently delete all generated social graphics (Media Library items and files) on this site. You can turn this off under Settings > Social Post Graphics.', 'wp-social-post-graphics' ); ?>
+			</p></div>
+		</td></tr>
+		<?php
+	}
+
+	/**
+	 * Ask for explicit confirmation before deleting the plugin when graphics will be removed.
+	 */
+	public function render_uninstall_confirm_script(): void {
+		if ( ! $this->will_delete_graphics_on_uninstall() ) {
+			return;
+		}
+
+		$basename = plugin_basename( WPSPG_FILE );
+		$message  = __( 'Deleting Social Post Graphics will also PERMANENTLY DELETE all generated graphics (Media Library items and files) on this site. This cannot be undone. Continue?', 'wp-social-post-graphics' );
+		?>
+		<script>
+		document.addEventListener('click', function (event) {
+			var link = event.target.closest ? event.target.closest('tr[data-plugin="<?php echo esc_js( $basename ); ?>"] .delete a') : null;
+			if (link && !window.confirm(<?php echo wp_json_encode( $message ); ?>)) {
+				event.preventDefault();
+				event.stopImmediatePropagation();
+			}
+		}, true);
+		</script>
+		<?php
 	}
 
 	/**

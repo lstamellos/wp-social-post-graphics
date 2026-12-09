@@ -139,6 +139,7 @@ final class Plugin {
 		add_action( 'wp_ajax_wpspg_save_logo', array( $this, 'handle_save_logo_request' ) );
 		add_action( 'save_post', array( $this, 'save_article_badge_options' ) );
 		add_action( 'transition_post_status', array( $this, 'generate_when_published' ), 10, 3 );
+		add_action( 'wpspg_generate_async', array( $this, 'run_async_generation' ) );
 		add_action( 'admin_notices', array( $this, 'render_admin_notice' ) );
 		add_action( 'admin_bar_menu', array( $this, 'add_admin_bar_gallery_button' ), 90 );
 		add_action( 'pre_get_posts', array( $this, 'filter_generated_media_library' ) );
@@ -980,8 +981,26 @@ final class Plugin {
 			return;
 		}
 
-		$result = $this->generate_graphics_for_post( $post->ID, true );
-		$this->store_generation_notice( $post->ID, $result );
+		// Rendering many images inside the publish request risks timeouts on imports, REST and cron.
+		if ( ! wp_next_scheduled( 'wpspg_generate_async', array( $post->ID ) ) ) {
+			wp_schedule_single_event( time() + 5, 'wpspg_generate_async', array( $post->ID ) );
+		}
+	}
+
+	/**
+	 * Generate graphics in a background cron event after publishing.
+	 *
+	 * @param int $post_id Source post ID.
+	 */
+	public function run_async_generation( $post_id ): void {
+		$post_id = absint( $post_id );
+		$post    = $post_id ? get_post( $post_id ) : null;
+
+		if ( ! $post instanceof WP_Post || 'publish' !== $post->post_status || ! $this->is_supported_post_type( $post->post_type ) ) {
+			return;
+		}
+
+		$this->generate_graphics_for_post( $post_id, true );
 	}
 
 	/**
@@ -1112,6 +1131,10 @@ final class Plugin {
 			'count'  => 0,
 			'errors' => array(),
 		);
+
+		if ( function_exists( 'wp_raise_memory_limit' ) ) {
+			wp_raise_memory_limit( 'image' );
+		}
 
 		$post = get_post( $post_id );
 		if ( ! $post instanceof WP_Post ) {
@@ -2750,7 +2773,27 @@ final class Plugin {
 	 * Resolve the font used for generated graphics.
 	 */
 	private function get_font_path( string $setting_key = 'custom_font_path' ): string {
+		static $memo = array();
+
 		$settings = $this->get_settings();
+		$filtered = apply_filters( 'wpspg_font_path', '' );
+		$memo_key = md5( $setting_key . '|' . wp_json_encode( array( $settings[ $setting_key ] ?? '', $settings['custom_font_path'] ?? '', is_string( $filtered ) ? $filtered : '', get_stylesheet(), get_template() ) ) );
+
+		if ( ! isset( $memo[ $memo_key ] ) || ( '' !== $memo[ $memo_key ] && ! is_readable( $memo[ $memo_key ] ) ) ) {
+			$memo[ $memo_key ] = $this->locate_font_path( $setting_key, $settings, $filtered );
+		}
+
+		return $memo[ $memo_key ];
+	}
+
+	/**
+	 * Locate the font path for a setting without per-request memoization.
+	 *
+	 * @param string               $setting_key Setting key.
+	 * @param array<string, mixed> $settings    Plugin settings.
+	 * @param mixed                $filtered    Value of the wpspg_font_path filter.
+	 */
+	private function locate_font_path( string $setting_key, array $settings, $filtered ): string {
 		$font     = '';
 
 		if ( isset( $settings[ $setting_key ] ) && is_string( $settings[ $setting_key ] ) ) {
@@ -2765,7 +2808,6 @@ final class Plugin {
 			return $font;
 		}
 
-		$filtered = apply_filters( 'wpspg_font_path', '' );
 		if ( is_string( $filtered ) ) {
 			$font = $this->resolve_font_path( $filtered );
 			if ( $font ) {
@@ -2805,19 +2847,45 @@ final class Plugin {
 			return '';
 		}
 
+		// Avoid walking the whole theme tree on every request.
+		$cache_key = 'wpspg_theme_font_' . md5( $directory );
+		$cached    = get_transient( $cache_key );
+		if ( is_string( $cached ) ) {
+			if ( '' === $cached ) {
+				return '';
+			}
+			$font = $this->resolve_font_path( $cached );
+			if ( $font ) {
+				return $font;
+			}
+		}
+
+		$found = $this->scan_directory_for_font( $directory );
+		set_transient( $cache_key, $found ? wp_normalize_path( $found['source'] ) : '', $found ? DAY_IN_SECONDS : HOUR_IN_SECONDS );
+
+		return $found ? $found['font'] : '';
+	}
+
+	/**
+	 * Walk a directory tree for the first usable font.
+	 *
+	 * @param string $directory Directory to search.
+	 * @return array{font:string,source:string}|null
+	 */
+	private function scan_directory_for_font( string $directory ): ?array {
 		try {
 			$iterator = new RecursiveIteratorIterator( new RecursiveDirectoryIterator( $directory ) );
 			foreach ( $iterator as $file ) {
 				$font = $file->isFile() ? $this->resolve_font_path( $file->getPathname() ) : '';
 				if ( $font ) {
-					return $font;
+					return array( 'font' => $font, 'source' => $file->getPathname() );
 				}
 			}
 		} catch ( \UnexpectedValueException $exception ) {
-			return '';
+			return null;
 		}
 
-		return '';
+		return null;
 	}
 
 	/**
@@ -2875,6 +2943,11 @@ final class Plugin {
 	 * @param string $path Readable WOFF file path.
 	 */
 	private function convert_woff_to_ttf( string $path ): string {
+		$cache_path = $this->get_converted_font_cache_path( $path );
+		if ( is_readable( $cache_path ) ) {
+			return $cache_path;
+		}
+
 		$source = @file_get_contents( $path );
 		if ( false === $source || strlen( $source ) < 44 || 'wOFF' !== substr( $source, 0, 4 ) ) {
 			return '';
@@ -2888,11 +2961,6 @@ final class Plugin {
 		$num_tables = (int) $header['num_tables'];
 		if ( 0 >= $num_tables || strlen( $source ) < 44 + ( $num_tables * 20 ) ) {
 			return '';
-		}
-
-		$cache_path = $this->get_converted_font_cache_path( $path );
-		if ( is_readable( $cache_path ) ) {
-			return $cache_path;
 		}
 
 		$tables = array();
@@ -2914,7 +2982,7 @@ final class Plugin {
 
 			$table_data = substr( $source, $offset, $comp_length );
 			if ( $comp_length < $orig_length ) {
-				$decompressed = function_exists( 'gzuncompress' ) ? @gzuncompress( $table_data ) : false;
+				$decompressed = function_exists( 'gzuncompress' ) ? @gzuncompress( $table_data, $orig_length ) : false;
 				if ( false === $decompressed ) {
 					return '';
 				}
@@ -3100,6 +3168,9 @@ final class Plugin {
 			$text     = wp_kses_post( (string) ( $slide['text'] ?? '' ) );
 			$badge    = $this->sanitize_limited_text( (string) ( $slide['badge'] ?? '' ), 120 );
 			$image_id = absint( $slide['image_id'] ?? 0 );
+			if ( $image_id && ! $this->can_use_carousel_image( $image_id ) ) {
+				$image_id = 0;
+			}
 			if ( '' === trim( wp_strip_all_tags( $text ) ) && '' === $badge && ! $image_id ) {
 				continue;
 			}
@@ -3112,6 +3183,22 @@ final class Plugin {
 		}
 
 		return array_slice( $slides, 0, 10 );
+	}
+
+	/**
+	 * Check that the current user may use an attachment as a carousel background.
+	 *
+	 * Without a logged-in user (cron, CLI) the check is skipped, since values were
+	 * validated when they were saved.
+	 *
+	 * @param int $attachment_id Attachment ID.
+	 */
+	private function can_use_carousel_image( int $attachment_id ): bool {
+		if ( 'attachment' !== get_post_type( $attachment_id ) || ! wp_attachment_is_image( $attachment_id ) ) {
+			return false;
+		}
+
+		return ! is_user_logged_in() || current_user_can( 'read_post', $attachment_id ) || current_user_can( 'edit_post', $attachment_id );
 	}
 
 	/**

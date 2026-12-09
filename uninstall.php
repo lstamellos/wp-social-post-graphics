@@ -16,3 +16,4 @@ delete_post_meta_by_key( '_wpspg_carousel_slides' );
 delete_post_meta_by_key( '_wpspg_dimensions' );
 delete_option( 'wpspg_settings' );
 delete_site_transient( 'wpspg_latest_release' );
+wp_clear_scheduled_hook( 'wpspg_generate_async' );

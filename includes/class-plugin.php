@@ -1994,6 +1994,42 @@ final class Plugin {
 	}
 
 	/**
+	 * Draw the bundled play icon PNG (white, transparent) tinted to the icon color.
+	 *
+	 * @param resource $image Image resource.
+	 * @param int      $cx    Center X.
+	 * @param int      $cy    Center Y.
+	 * @param int      $size  Diameter.
+	 * @param int      $color Icon color.
+	 * @return bool Whether the bundled icon was drawn.
+	 */
+	private function draw_play_icon_from_file( $image, int $cx, int $cy, int $size, int $color ): bool {
+		$path = WPSPG_PATH . 'assets/images/play-icon.png';
+
+		if ( ! is_readable( $path ) || ! function_exists( 'imagecreatefrompng' ) || ! function_exists( 'imagefilter' ) ) {
+			return false;
+		}
+
+		$icon = @imagecreatefrompng( $path ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+		if ( ! $icon ) {
+			return false;
+		}
+
+		imagealphablending( $icon, false );
+		imagesavealpha( $icon, true );
+
+		// The source is white, so adding (target - 255) per channel recolors it and keeps alpha.
+		$rgb = imagecolorsforindex( $image, $color );
+		imagefilter( $icon, IMG_FILTER_COLORIZE, $rgb['red'] - 255, $rgb['green'] - 255, $rgb['blue'] - 255, 0 );
+
+		imagealphablending( $image, true );
+		imagecopyresampled( $image, $icon, $cx - (int) floor( $size / 2 ), $cy - (int) floor( $size / 2 ), 0, 0, $size, $size, imagesx( $icon ), imagesy( $icon ) );
+		imagedestroy( $icon );
+
+		return true;
+	}
+
+	/**
 	 * Draw a circular play icon.
 	 *
 	 * @param resource $image Image resource.
@@ -2003,6 +2039,10 @@ final class Plugin {
 	 * @param int      $color Icon color.
 	 */
 	private function draw_play_icon( $image, int $cx, int $cy, int $size, int $color ): void {
+		if ( $this->draw_play_icon_from_file( $image, $cx, $cy, $size, $color ) ) {
+			return;
+		}
+
 		$scale     = 4;
 		$thickness = max( 2, (int) round( $size * 0.06 ) );
 		$pad       = 2;

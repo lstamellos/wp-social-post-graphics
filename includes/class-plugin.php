@@ -282,6 +282,15 @@ final class Plugin {
 				</div>
 
 				<div class="wpspg-settings-card">
+					<h2><?php esc_html_e( 'Uninstall', 'wp-social-post-graphics' ); ?></h2>
+					<label for="wpspg_delete_graphics_on_uninstall">
+						<input type="checkbox" id="wpspg_delete_graphics_on_uninstall" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[delete_graphics_on_uninstall]" value="1" <?php checked( ! empty( $settings['delete_graphics_on_uninstall'] ) ); ?> />
+						<?php esc_html_e( 'Permanently delete all generated graphics (Media Library items and files) when the plugin is deleted', 'wp-social-post-graphics' ); ?>
+					</label>
+					<p class="description"><?php esc_html_e( 'Off by default. When off, generated images stay in the Media Library after the plugin is deleted.', 'wp-social-post-graphics' ); ?></p>
+				</div>
+
+				<div class="wpspg-settings-card">
 					<h2><?php esc_html_e( 'Design', 'wp-social-post-graphics' ); ?></h2>
 					<p><?php esc_html_e( 'Fine-tune how generated graphics combine the featured image, brand elements, text, badges, and frame.', 'wp-social-post-graphics' ); ?></p>
 					<table class="form-table wpspg-design-settings-table" role="presentation">
@@ -600,6 +609,7 @@ final class Plugin {
 		$settings = $defaults;
 
 		$settings['auto_generate_enabled'] = ! empty( $input['auto_generate_enabled'] );
+		$settings['delete_graphics_on_uninstall'] = ! empty( $input['delete_graphics_on_uninstall'] );
 
 		if ( ! isset( $input['overlay_color'] ) && isset( $input['gradient_color'] ) ) {
 			$input['overlay_color'] = $input['gradient_color'];
@@ -3685,6 +3695,7 @@ final class Plugin {
 		return array(
 			'dimensions'                => array_keys( self::DIMENSIONS ),
 			'auto_generate_enabled'     => true,
+			'delete_graphics_on_uninstall' => false,
 			'date_display_enabled'     => false,
 			'text_color'                => '#ffffff',
 			'carousel_text_color'       => '',

@@ -49,6 +49,7 @@ The generator uses a configured custom font path when provided, otherwise it att
 == Changelog ==
 
 = 1.5.4 =
+* Fix: category and tag names with ampersands or quotes no longer show as "&amp;" in the badge text.
 * Fix: when no readable font is configured, the automatic theme font search no longer picks icon fonts that draw no letters (graphics came out without title or badge text). Fonts must render Latin and Greek letters, otherwise the next candidate or the system font is used.
 
 = 1.5.3 =

@@ -2751,7 +2751,7 @@ final class Plugin {
 	private function get_default_category_badge_text( WP_Post $post ): string {
 		$categories = get_the_category( $post->ID );
 
-		return $categories ? $categories[0]->name : get_post_type( $post );
+		return $categories ? wp_specialchars_decode( $categories[0]->name, ENT_QUOTES ) : get_post_type( $post );
 	}
 
 	/**
@@ -3430,6 +3430,11 @@ final class Plugin {
 	 * @param mixed $value Raw text.
 	 */
 	public function sanitize_category_badge_text( $value ): string {
+		// Term names are stored HTML-encoded (e.g. "A &amp; B"); keep the badge as plain text.
+		if ( is_scalar( $value ) ) {
+			$value = wp_specialchars_decode( (string) $value, ENT_QUOTES );
+		}
+
 		return $this->sanitize_limited_text( $value, 120 );
 	}
 
@@ -3738,6 +3743,8 @@ final class Plugin {
 	private function get_badge_source_values( int $post_id ): array {
 		$categories = wp_get_post_terms( $post_id, 'category', array( 'fields' => 'names' ) );
 		$tags       = wp_get_post_terms( $post_id, 'post_tag', array( 'fields' => 'names' ) );
+		$categories = is_wp_error( $categories ) ? $categories : array_map( 'wp_specialchars_decode', $categories );
+		$tags       = is_wp_error( $tags ) ? $tags : array_map( 'wp_specialchars_decode', $tags );
 
 		return array(
 			'category' => array(

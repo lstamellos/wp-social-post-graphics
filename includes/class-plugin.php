@@ -2034,6 +2034,19 @@ final class Plugin {
 			$is_video = (bool) preg_match( '#<!-- wp:(?:core/)?embed[^>]*"providerNameSlug":"(?:youtube|vimeo|dailymotion|videopress|tiktok)"#', $post->post_content );
 		}
 
+		if ( ! $is_video ) {
+			$content  = (string) $post->post_content;
+			$is_video = (bool) preg_match(
+				'#<video\b|<iframe[^>]+(?:youtube|youtu\.be|vimeo|dailymotion|facebook\.com/plugins/video|player\.)|\[(?:video|youtube|vimeo)\b|(?:youtube\.com/(?:watch|embed|shorts|live)|youtu\.be/|vimeo\.com/\d|dailymotion\.com/video|facebook\.com/[^\s"\'<]*/videos/|fb\.watch/)#i',
+				$content
+			);
+		}
+
+		if ( ! $is_video ) {
+			$video_types = (array) apply_filters( 'wpspg_video_post_types', array( 'video', 'videos' ), $post );
+			$is_video    = in_array( $post->post_type, $video_types, true ) || has_term( array( 'video', 'videos', 'βίντεο', 'βιντεο' ), array( 'category', 'post_tag' ), $post );
+		}
+
 		/**
 		 * Filters whether the post is treated as a video post.
 		 *

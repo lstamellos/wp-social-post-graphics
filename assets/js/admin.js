@@ -826,7 +826,31 @@
 	}
 
 
+	function initColorPickers() {
+		var $ = window.jQuery;
+
+		if (!$ || !$.fn || !$.fn.wpColorPicker) {
+			return;
+		}
+
+		$('input[data-wpspg-color-picker]').each(function () {
+			var $field = $(this);
+
+			$field.wpColorPicker({
+				change: function (event, ui) {
+					$field.val(ui.color.toString());
+					event.target.dispatchEvent(new window.Event('input', { bubbles: true }));
+				},
+				clear: function () {
+					$field.val('');
+					$field[0].dispatchEvent(new window.Event('input', { bubbles: true }));
+				}
+			});
+		});
+	}
+
 	function initAdminControls() {
+		initColorPickers();
 		initLogoSelector();
 		initLivePreview();
 		initEditorControls();

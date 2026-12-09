@@ -334,22 +334,22 @@ final class Plugin {
 					<?php $this->render_settings_section_row( __( 'Color and overlay', 'wp-social-post-graphics' ), __( 'Control global text, frame, and readability overlay colors.', 'wp-social-post-graphics' ) ); ?>
 					<tr>
 						<th scope="row"><label for="wpspg_text_color"><?php esc_html_e( 'Title text color', 'wp-social-post-graphics' ); ?></label></th>
-						<td><input type="text" id="wpspg_text_color" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[text_color]" value="<?php echo esc_attr( $settings['text_color'] ); ?>" class="regular-text" /></td>
+						<td><input type="text" id="wpspg_text_color" data-wpspg-color-picker="1" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[text_color]" value="<?php echo esc_attr( $settings['text_color'] ); ?>" class="regular-text" /></td>
 					</tr>
 					<tr>
 						<th scope="row"><label for="wpspg_carousel_text_color"><?php esc_html_e( 'Carousel text color', 'wp-social-post-graphics' ); ?></label></th>
 						<td>
-							<input type="text" id="wpspg_carousel_text_color" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[carousel_text_color]" value="<?php echo esc_attr( $settings['carousel_text_color'] ); ?>" class="regular-text" />
+							<input type="text" id="wpspg_carousel_text_color" data-wpspg-color-picker="1" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[carousel_text_color]" value="<?php echo esc_attr( $settings['carousel_text_color'] ); ?>" class="regular-text" />
 							<p class="description"><?php esc_html_e( 'Leave blank to use the title text color.', 'wp-social-post-graphics' ); ?></p>
 						</td>
 					</tr>
 					<tr>
 						<th scope="row"><label for="wpspg_accent_color"><?php esc_html_e( 'Graphics frame color', 'wp-social-post-graphics' ); ?></label></th>
-						<td><input type="text" id="wpspg_accent_color" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[accent_color]" value="<?php echo esc_attr( $settings['accent_color'] ); ?>" class="regular-text" /></td>
+						<td><input type="text" id="wpspg_accent_color" data-wpspg-color-picker="1" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[accent_color]" value="<?php echo esc_attr( $settings['accent_color'] ); ?>" class="regular-text" /></td>
 					</tr>
 					<tr>
 						<th scope="row"><label for="wpspg_overlay_color"><?php esc_html_e( 'Overlay color', 'wp-social-post-graphics' ); ?></label></th>
-						<td><input type="text" id="wpspg_overlay_color" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[overlay_color]" value="<?php echo esc_attr( $settings['overlay_color'] ); ?>" class="regular-text" /></td>
+						<td><input type="text" id="wpspg_overlay_color" data-wpspg-color-picker="1" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[overlay_color]" value="<?php echo esc_attr( $settings['overlay_color'] ); ?>" class="regular-text" /></td>
 					</tr>
 					<tr>
 						<th scope="row"><label for="wpspg_overlay_opacity"><?php esc_html_e( 'Overlay opacity', 'wp-social-post-graphics' ); ?></label></th>
@@ -366,10 +366,10 @@ final class Plugin {
 							<p class="description"><?php esc_html_e( 'Choose where the overlay is darkest and how it fades toward the lighter edge or edges.', 'wp-social-post-graphics' ); ?></p>
 						</td>
 					</tr>
-					<?php $this->render_settings_section_row( __( 'Badges and metadata', 'wp-social-post-graphics' ), __( 'Style category/date and site URL badges, and decide whether editors can show post dates.', 'wp-social-post-graphics' ) ); ?>
+					<?php $this->render_settings_section_row( __( 'Badges and metadata', 'wp-social-post-graphics' ), __( 'Style category/date and site URL badges.', 'wp-social-post-graphics' ) ); ?>
 					<tr>
 						<th scope="row"><label for="wpspg_badge_background_color"><?php esc_html_e( 'Badge background color', 'wp-social-post-graphics' ); ?></label></th>
-						<td><input type="text" id="wpspg_badge_background_color" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[badge_background_color]" value="<?php echo esc_attr( $settings['badge_background_color'] ); ?>" class="regular-text" /></td>
+						<td><input type="text" id="wpspg_badge_background_color" data-wpspg-color-picker="1" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[badge_background_color]" value="<?php echo esc_attr( $settings['badge_background_color'] ); ?>" class="regular-text" /></td>
 					</tr>
 					<tr>
 						<th scope="row"><label for="wpspg_badge_background_opacity"><?php esc_html_e( 'Badge background opacity', 'wp-social-post-graphics' ); ?></label></th>
@@ -385,11 +385,11 @@ final class Plugin {
 					</tr>
 					<tr>
 						<th scope="row"><label for="wpspg_badge_outline_color"><?php esc_html_e( 'Badge outline color', 'wp-social-post-graphics' ); ?></label></th>
-						<td><input type="text" id="wpspg_badge_outline_color" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[badge_outline_color]" value="<?php echo esc_attr( $settings['badge_outline_color'] ); ?>" class="regular-text" /></td>
+						<td><input type="text" id="wpspg_badge_outline_color" data-wpspg-color-picker="1" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[badge_outline_color]" value="<?php echo esc_attr( $settings['badge_outline_color'] ); ?>" class="regular-text" /></td>
 					</tr>
 					<tr>
 						<th scope="row"><label for="wpspg_url_background_color"><?php esc_html_e( 'URL background color', 'wp-social-post-graphics' ); ?></label></th>
-						<td><input type="text" id="wpspg_url_background_color" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[url_background_color]" value="<?php echo esc_attr( $settings['url_background_color'] ); ?>" class="regular-text" /></td>
+						<td><input type="text" id="wpspg_url_background_color" data-wpspg-color-picker="1" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[url_background_color]" value="<?php echo esc_attr( $settings['url_background_color'] ); ?>" class="regular-text" /></td>
 					</tr>
 					<tr>
 						<th scope="row"><label for="wpspg_url_background_opacity"><?php esc_html_e( 'URL background opacity', 'wp-social-post-graphics' ); ?></label></th>
@@ -475,7 +475,7 @@ final class Plugin {
 					</tr>
 					<tr>
 						<th scope="row"><label for="wpspg_frame_outline_color"><?php esc_html_e( 'Frame outline color', 'wp-social-post-graphics' ); ?></label></th>
-						<td><input type="text" id="wpspg_frame_outline_color" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[frame_outline_color]" value="<?php echo esc_attr( $settings['frame_outline_color'] ); ?>" class="regular-text" /></td>
+						<td><input type="text" id="wpspg_frame_outline_color" data-wpspg-color-picker="1" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[frame_outline_color]" value="<?php echo esc_attr( $settings['frame_outline_color'] ); ?>" class="regular-text" /></td>
 					</tr>
 					<tr>
 						<th scope="row"><label for="wpspg_border_thickness"><?php esc_html_e( 'Frame thickness', 'wp-social-post-graphics' ); ?></label></th>
@@ -512,7 +512,7 @@ final class Plugin {
 					<p><?php esc_html_e( 'Preview the current design settings before generating new media files. The preview is approximate and uses sample text with the selected logo.', 'wp-social-post-graphics' ); ?></p>
 					<div class="wpspg-preview-layout">
 						<div class="wpspg-preview-canvas-wrap">
-							<canvas class="wpspg-live-preview" width="1200" height="630" aria-label="<?php esc_attr_e( 'Generated social graphic preview', 'wp-social-post-graphics' ); ?>"></canvas>
+							<canvas class="wpspg-live-preview" role="img" width="1200" height="630" aria-label="<?php esc_attr_e( 'Generated social graphic preview', 'wp-social-post-graphics' ); ?>"></canvas>
 						</div>
 						<div class="wpspg-preview-controls">
 							<label for="wpspg_preview_dimension"><?php esc_html_e( 'Preview format', 'wp-social-post-graphics' ); ?></label>
@@ -594,7 +594,7 @@ final class Plugin {
 				</label>
 				<p class="wpspg-inline-controls">
 					<label for="wpspg_<?php echo esc_attr( $color_key ); ?>"><?php esc_html_e( 'Color', 'wp-social-post-graphics' ); ?></label>
-					<input type="text" id="wpspg_<?php echo esc_attr( $color_key ); ?>" name="<?php echo esc_attr( self::OPTION_NAME . '[' . $color_key . ']' ); ?>" value="<?php echo esc_attr( $settings[ $color_key ] ); ?>" class="regular-text" />
+					<input type="text" id="wpspg_<?php echo esc_attr( $color_key ); ?>" data-wpspg-color-picker="1" name="<?php echo esc_attr( self::OPTION_NAME . '[' . $color_key . ']' ); ?>" value="<?php echo esc_attr( $settings[ $color_key ] ); ?>" class="regular-text" />
 					<label for="wpspg_<?php echo esc_attr( $opacity_key ); ?>"><?php esc_html_e( 'Opacity', 'wp-social-post-graphics' ); ?></label>
 					<input type="number" id="wpspg_<?php echo esc_attr( $opacity_key ); ?>" name="<?php echo esc_attr( self::OPTION_NAME . '[' . $opacity_key . ']' ); ?>" min="0" max="100" value="<?php echo esc_attr( (string) $settings[ $opacity_key ] ); ?>" /> %
 					<label for="wpspg_<?php echo esc_attr( $offset_key ); ?>"><?php esc_html_e( 'Offset', 'wp-social-post-graphics' ); ?></label>
@@ -628,6 +628,19 @@ final class Plugin {
 		foreach ( array( 'text_color', 'carousel_text_color', 'accent_color', 'overlay_color', 'badge_background_color', 'badge_outline_color', 'url_background_color', 'frame_outline_color', 'frame_shadow_color', 'badge_shadow_color', 'title_shadow_color', 'carousel_shadow_color' ) as $color_key ) {
 			$raw_color = ( 'carousel_shadow_color' === $color_key && ! isset( $input[ $color_key ] ) ) ? ( $input['title_shadow_color'] ?? '' ) : ( $input[ $color_key ] ?? '' );
 			$color     = is_scalar( $raw_color ) ? sanitize_hex_color( wp_unslash( $raw_color ) ) : '';
+
+			if ( ! $color && is_scalar( $raw_color ) && '' !== trim( (string) $raw_color ) && 'carousel_text_color' !== $color_key ) {
+				add_settings_error(
+					self::OPTION_NAME,
+					'wpspg_invalid_color_' . $color_key,
+					sprintf(
+						/* translators: %s: setting key */
+						__( 'Invalid color for "%s". Use a hex value such as #ffffff. The default was restored.', 'wp-social-post-graphics' ),
+						$color_key
+					),
+					'warning'
+				);
+			}
 
 			$settings[ $color_key ] = $color ?: ( $defaults[ $color_key ] ?? '' );
 		}
@@ -693,6 +706,19 @@ final class Plugin {
 		foreach ( array( 'custom_font_path', 'badge_font_path', 'url_font_path', 'carousel_heading_font_path', 'carousel_text_font_path' ) as $font_key ) {
 			if ( isset( $input[ $font_key ] ) && is_scalar( $input[ $font_key ] ) ) {
 				$settings[ $font_key ] = $this->sanitize_custom_font_path( wp_unslash( $input[ $font_key ] ) );
+
+				if ( '' !== trim( (string) $input[ $font_key ] ) && ( '' === $settings[ $font_key ] || ! is_readable( $settings[ $font_key ] ) ) ) {
+					add_settings_error(
+						self::OPTION_NAME,
+						'wpspg_font_' . $font_key,
+						sprintf(
+							/* translators: %s: setting key */
+							__( 'Font file for "%s" is not a readable .ttf, .otf, or .woff file on this server; the default font will be used.', 'wp-social-post-graphics' ),
+							$font_key
+						),
+						'warning'
+					);
+				}
 			}
 		}
 
@@ -815,24 +841,6 @@ final class Plugin {
 	}
 
 	/**
-	 * Render an additional generate button in the editor publish box.
-	 */
-	public function render_submitbox_button(): void {
-		global $post;
-
-		if ( ! $post instanceof WP_Post || ! $this->is_supported_post_type( get_post_type( $post ) ) ) {
-			return;
-		}
-
-		?>
-		<div class="misc-pub-section wpspg-submitbox-action">
-			<?php $this->render_category_badge_override_field( $post->ID ); ?>
-			<?php $this->render_generate_button( $post->ID, 'button' ); ?>
-		</div>
-		<?php
-	}
-
-	/**
 	 * Enqueue editor-only assets.
 	 *
 	 * @param string $hook_suffix Current admin screen hook suffix.
@@ -851,10 +859,11 @@ final class Plugin {
 
 		if ( 'settings_page_wp-social-post-graphics' === $hook_suffix ) {
 			wp_enqueue_media();
+			wp_enqueue_style( 'wp-color-picker' );
 			wp_enqueue_script(
 				'wpspg-admin',
 				WPSPG_URL . 'assets/js/admin.js',
-				array( 'jquery', 'media-editor', 'media-views' ),
+				array( 'jquery', 'wp-color-picker', 'media-editor', 'media-views' ),
 				$this->get_asset_version( 'assets/js/admin.js' ),
 				true
 			);
@@ -869,7 +878,6 @@ final class Plugin {
 					'logoSavingText'      => esc_html__( 'Saving logo…', 'wp-social-post-graphics' ),
 					'logoRemovedText'     => esc_html__( 'Logo removed from newly generated graphics.', 'wp-social-post-graphics' ),
 					'logoSaveNonce'       => wp_create_nonce( 'wpspg_save_logo' ),
-					'settingsPage'        => true,
 					'useLogoText'         => esc_html__( 'Use this logo', 'wp-social-post-graphics' ),
 				)
 			);

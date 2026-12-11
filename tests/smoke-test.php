@@ -151,6 +151,11 @@ try {
 	$sanitized_dimensions = $plugin->sanitize_dimensions_meta( array( 'square', 'bad', 'story', 'square' ) );
 	wpspg_smoke_assert( array( 'square', 'story' ) === $sanitized_dimensions, 'Dimension sanitizer did not filter and de-duplicate values.' );
 
+	wpspg_smoke_assert( 'split_panel' === $plugin->sanitize_layout_meta( 'split_panel' ), 'Layout sanitizer rejected a valid layout.' );
+	wpspg_smoke_assert( '' === $plugin->sanitize_layout_meta( 'nonsense' ), 'Layout sanitizer accepted an unknown layout.' );
+	wpspg_smoke_assert( 'side' === $plugin->sanitize_split_direction_meta( 'side' ), 'Direction sanitizer rejected a valid direction.' );
+	wpspg_smoke_assert( '' === $plugin->sanitize_split_direction_meta( 'diagonal' ), 'Direction sanitizer accepted an unknown direction.' );
+
 	$sanitized_slides = $plugin->sanitize_carousel_slides_meta(
 		array(
 			array( 'text' => '<strong>Allowed text</strong>', 'badge' => '<b>Badge</b>', 'image_id' => $source_attachment_id ),
@@ -160,6 +165,13 @@ try {
 	wpspg_smoke_assert( 1 === count( $sanitized_slides ), 'Carousel sanitizer did not remove invalid slides.' );
 	wpspg_smoke_assert( 'Allowed text' === $sanitized_slides[0]['text'], 'Carousel sanitizer did not strip markup.' );
 	wpspg_smoke_assert( 'Badge' === $sanitized_slides[0]['badge'], 'Carousel sanitizer did not sanitize badge text.' );
+
+	foreach ( array( 'split_panel', 'typographic' ) as $layout ) {
+		update_post_meta( $post_id, '_wpspg_layout', $layout );
+		$layout_result = $plugin->generate_graphics_for_post( $post_id, true );
+		wpspg_smoke_assert( empty( $layout_result['errors'] ), 'Generation errors with layout ' . $layout . ': ' . implode( '; ', $layout_result['errors'] ) );
+	}
+	delete_post_meta( $post_id, '_wpspg_layout' );
 
 	$result = $plugin->generate_graphics_for_post( $post_id, true );
 	wpspg_smoke_assert( empty( $result['errors'] ), 'Generation errors: ' . implode( '; ', $result['errors'] ) );

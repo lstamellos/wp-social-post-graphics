@@ -45,6 +45,16 @@ final class Plugin {
 	private const POST_DIMENSIONS_META = '_wpspg_dimensions';
 
 	/**
+	 * Per-post layout override meta key.
+	 */
+	private const LAYOUT_META = '_wpspg_layout';
+
+	/**
+	 * Per-post panel direction override meta key.
+	 */
+	private const SPLIT_DIRECTION_META = '_wpspg_split_direction';
+
+	/**
 	 * Post meta key used to store carousel slide content.
 	 */
 	private const CAROUSEL_SLIDES_META = '_wpspg_carousel_slides';
@@ -211,6 +221,32 @@ final class Plugin {
 
 			register_post_meta(
 				$post_type,
+				self::LAYOUT_META,
+				array(
+					'auth_callback'     => $auth_callback,
+					'default'           => '',
+					'sanitize_callback' => array( $this, 'sanitize_layout_meta' ),
+					'show_in_rest'      => true,
+					'single'            => true,
+					'type'              => 'string',
+				)
+			);
+
+			register_post_meta(
+				$post_type,
+				self::SPLIT_DIRECTION_META,
+				array(
+					'auth_callback'     => $auth_callback,
+					'default'           => '',
+					'sanitize_callback' => array( $this, 'sanitize_split_direction_meta' ),
+					'show_in_rest'      => true,
+					'single'            => true,
+					'type'              => 'string',
+				)
+			);
+
+			register_post_meta(
+				$post_type,
 				self::POST_DIMENSIONS_META,
 				array(
 					'auth_callback'     => $auth_callback,
@@ -295,9 +331,11 @@ final class Plugin {
 		?>
 		<div class="wrap wpspg-settings-wrap">
 			<h1><?php esc_html_e( 'Social Post Graphics', 'wp-social-post-graphics' ); ?></h1>
+			<div class="wpspg-settings-layout">
+			<div class="wpspg-settings-main">
 			<form method="post" action="options.php">
 				<?php settings_fields( 'wpspg_settings' ); ?>
-				<div class="wpspg-settings-card">
+				<div class="wpspg-settings-card" data-wpspg-tab="general">
 					<h2><?php esc_html_e( 'Automatic generation', 'wp-social-post-graphics' ); ?></h2>
 					<p><?php esc_html_e( 'Control whether Social Post Graphics should create images automatically when new posts are published. Dimensions are selected per post in the editor.', 'wp-social-post-graphics' ); ?></p>
 					<label for="wpspg_auto_generate_enabled">
@@ -306,7 +344,7 @@ final class Plugin {
 					</label>
 				</div>
 
-				<div class="wpspg-settings-card">
+				<div class="wpspg-settings-card" data-wpspg-tab="general">
 					<h2><?php esc_html_e( 'Uninstall', 'wp-social-post-graphics' ); ?></h2>
 					<label for="wpspg_delete_graphics_on_uninstall">
 						<input type="checkbox" id="wpspg_delete_graphics_on_uninstall" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[delete_graphics_on_uninstall]" value="1" <?php checked( ! empty( $settings['delete_graphics_on_uninstall'] ) ); ?> />
@@ -315,11 +353,11 @@ final class Plugin {
 					<p class="description"><?php esc_html_e( 'Off by default. When off, generated images stay in the Media Library after the plugin is deleted.', 'wp-social-post-graphics' ); ?></p>
 				</div>
 
-				<div class="wpspg-settings-card">
+				<div class="wpspg-settings-card wpspg-design-card">
 					<h2><?php esc_html_e( 'Design', 'wp-social-post-graphics' ); ?></h2>
 					<p><?php esc_html_e( 'Fine-tune how generated graphics combine the featured image, brand elements, text, badges, and frame.', 'wp-social-post-graphics' ); ?></p>
 					<table class="form-table wpspg-design-settings-table" role="presentation">
-					<?php $this->render_settings_section_row( __( 'Brand and source image', 'wp-social-post-graphics' ), __( 'Set the reusable brand asset and choose how featured images are placed on each canvas.', 'wp-social-post-graphics' ) ); ?>
+					<?php $this->render_settings_section_row( __( 'Brand and source image', 'wp-social-post-graphics' ), __( 'Set the reusable brand asset and choose the default layout for featured images.', 'wp-social-post-graphics' ), 'layout' ); ?>
 					<tr>
 						<th scope="row"><label for="wpspg_logo_attachment_id"><?php esc_html_e( 'Logo', 'wp-social-post-graphics' ); ?></label></th>
 						<td>
@@ -336,17 +374,41 @@ final class Plugin {
 						</td>
 					</tr>
 					<tr>
-						<th scope="row"><label for="wpspg_image_display_mode"><?php esc_html_e( 'Article image display', 'wp-social-post-graphics' ); ?></label></th>
+						<th scope="row"><label for="wpspg_image_display_mode"><?php esc_html_e( 'Default layout', 'wp-social-post-graphics' ); ?></label></th>
 						<td>
 							<select id="wpspg_image_display_mode" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[image_display_mode]">
-								<option value="contained_in_frame_blur" <?php selected( $settings['image_display_mode'], 'contained_in_frame_blur' ); ?>><?php esc_html_e( 'Contained inside frame with blurred fill', 'wp-social-post-graphics' ); ?></option>
-								<option value="centered_contained_blur" <?php selected( $settings['image_display_mode'], 'centered_contained_blur' ); ?>><?php esc_html_e( 'Centered-contained with blurred fill', 'wp-social-post-graphics' ); ?></option>
-								<option value="fit_width_cropped" <?php selected( $settings['image_display_mode'], 'fit_width_cropped' ); ?>><?php esc_html_e( 'Cover canvas with centered crop', 'wp-social-post-graphics' ); ?></option>
+								<?php foreach ( $this->get_layout_options() as $layout_key => $layout_label ) : ?>
+									<option value="<?php echo esc_attr( $layout_key ); ?>" <?php selected( $settings['image_display_mode'], $layout_key ); ?>><?php echo esc_html( $layout_label ); ?></option>
+								<?php endforeach; ?>
 							</select>
-							<p class="description"><?php esc_html_e( 'Choose how each article featured image is placed before text, backgrounds, and frame are added.', 'wp-social-post-graphics' ); ?></p>
+							<p class="description"><?php esc_html_e( 'Used for every post unless a different layout is chosen in that post\'s editor.', 'wp-social-post-graphics' ); ?></p>
 						</td>
 					</tr>
-					<?php $this->render_settings_section_row( __( 'Color and overlay', 'wp-social-post-graphics' ), __( 'Control global text, frame, and readability overlay colors.', 'wp-social-post-graphics' ) ); ?>
+					<tr class="wpspg-layout-option" data-wpspg-layouts="split_panel">
+						<th scope="row"><label for="wpspg_split_direction"><?php esc_html_e( 'Panel direction', 'wp-social-post-graphics' ); ?></label></th>
+						<td>
+							<select id="wpspg_split_direction" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[split_direction]">
+								<?php foreach ( $this->get_split_direction_options() as $direction_key => $direction_label ) : ?>
+									<option value="<?php echo esc_attr( $direction_key ); ?>" <?php selected( $settings['split_direction'], $direction_key ); ?>><?php echo esc_html( $direction_label ); ?></option>
+								<?php endforeach; ?>
+							</select>
+						</td>
+					</tr>
+					<tr class="wpspg-layout-option" data-wpspg-layouts="split_panel typographic">
+						<th scope="row"><label for="wpspg_panel_color"><?php esc_html_e( 'Panel color', 'wp-social-post-graphics' ); ?></label></th>
+						<td>
+							<input type="text" id="wpspg_panel_color" data-wpspg-color-picker="1" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[panel_color]" value="<?php echo esc_attr( $settings['panel_color'] ); ?>" class="regular-text" />
+							<p class="description"><?php esc_html_e( 'Solid color behind the title in the panel and typographic layouts.', 'wp-social-post-graphics' ); ?></p>
+						</td>
+					</tr>
+					<tr class="wpspg-layout-option" data-wpspg-layouts="typographic">
+						<th scope="row"><?php esc_html_e( 'Typographic layout', 'wp-social-post-graphics' ); ?></th>
+						<td>
+							<label><input type="checkbox" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[typographic_texture]" value="1" <?php checked( ! empty( $settings['typographic_texture'] ) ); ?> /> <?php esc_html_e( 'Show the article image as a faint blurred texture', 'wp-social-post-graphics' ); ?></label><br />
+							<label><input type="checkbox" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[typographic_thumbnail]" value="1" <?php checked( ! empty( $settings['typographic_thumbnail'] ) ); ?> /> <?php esc_html_e( 'Show a small round thumbnail of the article image', 'wp-social-post-graphics' ); ?></label>
+						</td>
+					</tr>
+					<?php $this->render_settings_section_row( __( 'Color and overlay', 'wp-social-post-graphics' ), __( 'Control global text, frame, and readability overlay colors.', 'wp-social-post-graphics' ), 'colors' ); ?>
 					<tr>
 						<th scope="row"><label for="wpspg_text_color"><?php esc_html_e( 'Title text color', 'wp-social-post-graphics' ); ?></label></th>
 						<td><input type="text" id="wpspg_text_color" data-wpspg-color-picker="1" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[text_color]" value="<?php echo esc_attr( $settings['text_color'] ); ?>" class="regular-text" /></td>
@@ -362,15 +424,15 @@ final class Plugin {
 						<th scope="row"><label for="wpspg_accent_color"><?php esc_html_e( 'Graphics frame color', 'wp-social-post-graphics' ); ?></label></th>
 						<td><input type="text" id="wpspg_accent_color" data-wpspg-color-picker="1" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[accent_color]" value="<?php echo esc_attr( $settings['accent_color'] ); ?>" class="regular-text" /></td>
 					</tr>
-					<tr>
+					<tr class="wpspg-layout-option" data-wpspg-layouts="fit_width_cropped centered_contained_blur contained_in_frame_blur">
 						<th scope="row"><label for="wpspg_overlay_color"><?php esc_html_e( 'Overlay color', 'wp-social-post-graphics' ); ?></label></th>
 						<td><input type="text" id="wpspg_overlay_color" data-wpspg-color-picker="1" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[overlay_color]" value="<?php echo esc_attr( $settings['overlay_color'] ); ?>" class="regular-text" /></td>
 					</tr>
-					<tr>
+					<tr class="wpspg-layout-option" data-wpspg-layouts="fit_width_cropped centered_contained_blur contained_in_frame_blur">
 						<th scope="row"><label for="wpspg_overlay_opacity"><?php esc_html_e( 'Overlay opacity', 'wp-social-post-graphics' ); ?></label></th>
 						<td><input type="number" id="wpspg_overlay_opacity" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[overlay_opacity]" min="0" max="100" value="<?php echo esc_attr( (string) $settings['overlay_opacity'] ); ?>" /> %</td>
 					</tr>
-					<tr>
+					<tr class="wpspg-layout-option" data-wpspg-layouts="fit_width_cropped centered_contained_blur contained_in_frame_blur">
 						<th scope="row"><label for="wpspg_gradient_direction"><?php esc_html_e( 'Gradient direction', 'wp-social-post-graphics' ); ?></label></th>
 						<td>
 							<select id="wpspg_gradient_direction" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[gradient_direction]">
@@ -381,7 +443,7 @@ final class Plugin {
 							<p class="description"><?php esc_html_e( 'Choose where the overlay is darkest and how it fades toward the lighter edge or edges.', 'wp-social-post-graphics' ); ?></p>
 						</td>
 					</tr>
-					<?php $this->render_settings_section_row( __( 'Badges and metadata', 'wp-social-post-graphics' ), __( 'Style category/date and site URL badges.', 'wp-social-post-graphics' ) ); ?>
+					<?php $this->render_settings_section_row( __( 'Badges and metadata', 'wp-social-post-graphics' ), __( 'Style category/date and site URL badges.', 'wp-social-post-graphics' ), 'badges' ); ?>
 					<tr>
 						<th scope="row"><label for="wpspg_badge_background_color"><?php esc_html_e( 'Badge background color', 'wp-social-post-graphics' ); ?></label></th>
 						<td><input type="text" id="wpspg_badge_background_color" data-wpspg-color-picker="1" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[badge_background_color]" value="<?php echo esc_attr( $settings['badge_background_color'] ); ?>" class="regular-text" /></td>
@@ -422,7 +484,7 @@ final class Plugin {
 						</td>
 					</tr>
 
-					<?php $this->render_settings_section_row( __( 'Typography', 'wp-social-post-graphics' ), __( 'Optionally override fonts, sizes, and vertical placement for titles, badges, URL text, and carousel text.', 'wp-social-post-graphics' ) ); ?>
+					<?php $this->render_settings_section_row( __( 'Typography', 'wp-social-post-graphics' ), __( 'Optionally override fonts, sizes, and vertical placement for titles, badges, URL text, and carousel text.', 'wp-social-post-graphics' ), 'typography' ); ?>
 					<?php $this->render_vertical_alignment_row( 'title_vertical_alignment', __( 'Title vertical alignment', 'wp-social-post-graphics' ), __( 'Choose where the post title sits inside its available text block.', 'wp-social-post-graphics' ), $settings ); ?>
 					<?php $this->render_vertical_alignment_row( 'carousel_vertical_alignment', __( 'Carousel text vertical alignment', 'wp-social-post-graphics' ), __( 'Choose where carousel slide text sits inside the same available block; bottom matches the title graphic.', 'wp-social-post-graphics' ), $settings ); ?>
 					<tr>
@@ -483,7 +545,7 @@ final class Plugin {
 							</p>
 						</td>
 					</tr>
-					<?php $this->render_settings_section_row( __( 'Frame and shadows', 'wp-social-post-graphics' ), __( 'Adjust the inset frame, outlines, and optional shadows used to add depth.', 'wp-social-post-graphics' ) ); ?>
+					<?php $this->render_settings_section_row( __( 'Frame and shadows', 'wp-social-post-graphics' ), __( 'Adjust the inset frame, outlines, and optional shadows used to add depth.', 'wp-social-post-graphics' ), 'frame' ); ?>
 					<tr>
 						<th scope="row"><label for="wpspg_frame_outline_width"><?php esc_html_e( 'Frame outline width', 'wp-social-post-graphics' ); ?></label></th>
 						<td><input type="number" id="wpspg_frame_outline_width" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[frame_outline_width]" min="0" max="20" value="<?php echo esc_attr( (string) $settings['frame_outline_width'] ); ?>" /> px</td>
@@ -522,6 +584,8 @@ final class Plugin {
 					</div>
 					<?php submit_button(); ?>
 				</form>
+				</div>
+				<aside class="wpspg-settings-aside">
 				<div class="wpspg-settings-card wpspg-preview-card">
 					<h2><?php esc_html_e( 'Live preview', 'wp-social-post-graphics' ); ?></h2>
 					<p><?php esc_html_e( 'Preview the current design settings before generating new media files. The preview is approximate and uses sample text with the selected logo.', 'wp-social-post-graphics' ); ?></p>
@@ -533,13 +597,16 @@ final class Plugin {
 							<label for="wpspg_preview_dimension"><?php esc_html_e( 'Preview format', 'wp-social-post-graphics' ); ?></label>
 							<select id="wpspg_preview_dimension" class="wpspg-preview-dimension">
 								<?php foreach ( self::DIMENSIONS as $key => $dimension ) : ?>
-									<option value="<?php echo esc_attr( $key ); ?>" data-width="<?php echo esc_attr( (string) $dimension['width'] ); ?>" data-height="<?php echo esc_attr( (string) $dimension['height'] ); ?>"><?php echo esc_html( $dimension['label'] . ' (' . $dimension['width'] . ' × ' . $dimension['height'] . ')' ); ?></option>
+									<?php $dimension_safe = $dimension['safe_area'] ?? array(); ?>
+									<option value="<?php echo esc_attr( $key ); ?>" data-width="<?php echo esc_attr( (string) $dimension['width'] ); ?>" data-height="<?php echo esc_attr( (string) $dimension['height'] ); ?>" data-safe-top="<?php echo esc_attr( (string) ( $dimension_safe['top'] ?? 0 ) ); ?>" data-safe-right="<?php echo esc_attr( (string) ( $dimension_safe['right'] ?? 0 ) ); ?>" data-safe-bottom="<?php echo esc_attr( (string) ( $dimension_safe['bottom'] ?? 0 ) ); ?>" data-safe-left="<?php echo esc_attr( (string) ( $dimension_safe['left'] ?? 0 ) ); ?>"><?php echo esc_html( $dimension['label'] . ' (' . $dimension['width'] . ' × ' . $dimension['height'] . ')' ); ?></option>
 								<?php endforeach; ?>
 							</select>
 							<p class="description"><?php esc_html_e( 'This preview updates automatically as you change the controls above. Save changes before generating production graphics.', 'wp-social-post-graphics' ); ?></p>
 						</div>
 					</div>
 				</div>
+				</aside>
+			</div>
 			</div>
 			<?php
 		}
@@ -551,9 +618,9 @@ final class Plugin {
 	 * @param string $title       Section heading.
 	 * @param string $description Short explanation for the grouped controls.
 	 */
-	private function render_settings_section_row( string $title, string $description ): void {
+	private function render_settings_section_row( string $title, string $description, string $tab = '' ): void {
 		?>
-		<tr class="wpspg-settings-section-row">
+		<tr class="wpspg-settings-section-row" data-wpspg-tab="<?php echo esc_attr( $tab ); ?>">
 			<th scope="row" colspan="2">
 				<h3><?php echo esc_html( $title ); ?></h3>
 				<p><?php echo esc_html( $description ); ?></p>
@@ -640,7 +707,7 @@ final class Plugin {
 			$input['overlay_color'] = $input['gradient_color'];
 		}
 
-		foreach ( array( 'text_color', 'carousel_text_color', 'accent_color', 'overlay_color', 'badge_background_color', 'badge_outline_color', 'url_background_color', 'frame_outline_color', 'frame_shadow_color', 'badge_shadow_color', 'title_shadow_color', 'carousel_shadow_color' ) as $color_key ) {
+		foreach ( array( 'panel_color', 'text_color', 'carousel_text_color', 'accent_color', 'overlay_color', 'badge_background_color', 'badge_outline_color', 'url_background_color', 'frame_outline_color', 'frame_shadow_color', 'badge_shadow_color', 'title_shadow_color', 'carousel_shadow_color' ) as $color_key ) {
 			$raw_color = ( 'carousel_shadow_color' === $color_key && ! isset( $input[ $color_key ] ) ) ? ( $input['title_shadow_color'] ?? '' ) : ( $input[ $color_key ] ?? '' );
 			$color     = is_scalar( $raw_color ) ? sanitize_hex_color( wp_unslash( $raw_color ) ) : '';
 
@@ -704,9 +771,16 @@ final class Plugin {
 
 		$settings['image_display_mode'] = $this->sanitize_choice(
 			$input['image_display_mode'] ?? $defaults['image_display_mode'],
-			array( 'centered_contained_blur', 'contained_in_frame_blur', 'fit_width_cropped' ),
+			array_keys( $this->get_layout_options() ),
 			$defaults['image_display_mode']
 		);
+		$settings['split_direction'] = $this->sanitize_choice(
+			$input['split_direction'] ?? $defaults['split_direction'],
+			array_keys( $this->get_split_direction_options() ),
+			$defaults['split_direction']
+		);
+		$settings['typographic_texture']   = ! empty( $input['typographic_texture'] );
+		$settings['typographic_thumbnail'] = ! empty( $input['typographic_thumbnail'] );
 
 		foreach ( array( 'title_vertical_alignment', 'carousel_vertical_alignment' ) as $alignment_key ) {
 			$settings[ $alignment_key ] = $this->sanitize_choice(
@@ -882,13 +956,21 @@ final class Plugin {
 			$this->get_asset_version( 'assets/css/admin.css' )
 		);
 
+		wp_register_script(
+			'wpspg-preview',
+			WPSPG_URL . 'assets/js/preview.js',
+			array(),
+			$this->get_asset_version( 'assets/js/preview.js' ),
+			true
+		);
+
 		if ( 'settings_page_wp-social-post-graphics' === $hook_suffix ) {
 			wp_enqueue_media();
 			wp_enqueue_style( 'wp-color-picker' );
 			wp_enqueue_script(
 				'wpspg-admin',
 				WPSPG_URL . 'assets/js/admin.js',
-				array( 'jquery', 'wp-color-picker', 'media-editor', 'media-views' ),
+				array( 'jquery', 'wp-color-picker', 'media-editor', 'media-views', 'wpspg-preview' ),
 				$this->get_asset_version( 'assets/js/admin.js' ),
 				true
 			);
@@ -897,6 +979,15 @@ final class Plugin {
 				'WPSPG',
 				array(
 					'ajaxUrl'             => admin_url( 'admin-ajax.php' ),
+					'previewTitle'        => esc_html__( 'Sample post title for social graphics', 'wp-social-post-graphics' ),
+					'tabLabels'           => array(
+						'general'    => esc_html__( 'General', 'wp-social-post-graphics' ),
+						'layout'     => esc_html__( 'Layout', 'wp-social-post-graphics' ),
+						'colors'     => esc_html__( 'Colors and overlay', 'wp-social-post-graphics' ),
+						'badges'     => esc_html__( 'Badges', 'wp-social-post-graphics' ),
+						'typography' => esc_html__( 'Typography', 'wp-social-post-graphics' ),
+						'frame'      => esc_html__( 'Frame and shadows', 'wp-social-post-graphics' ),
+					),
 					'chooseLogoText'      => esc_html__( 'Choose or upload logo', 'wp-social-post-graphics' ),
 					'logoSaveErrorText'   => esc_html__( 'Logo could not be saved. Please click Save Changes or choose a different image.', 'wp-social-post-graphics' ),
 					'logoSavedText'       => esc_html__( 'Logo saved and will be used in newly generated graphics.', 'wp-social-post-graphics' ),
@@ -929,7 +1020,7 @@ final class Plugin {
 		wp_enqueue_script(
 			'wpspg-admin',
 			WPSPG_URL . 'assets/js/admin.js',
-			$script_deps,
+			array_merge( $script_deps, array( 'wpspg-preview' ) ),
 			$this->get_asset_version( 'assets/js/admin.js' ),
 			true
 		);
@@ -939,6 +1030,22 @@ final class Plugin {
 			array(
 				'badgeMetaKey'         => self::CATEGORY_BADGE_META,
 				'dimensionsMetaKey'    => self::POST_DIMENSIONS_META,
+				'layoutMetaKey'        => self::LAYOUT_META,
+				'splitDirectionMetaKey' => self::SPLIT_DIRECTION_META,
+				'layout'               => $post_id ? $this->sanitize_layout_meta( get_post_meta( $post_id, self::LAYOUT_META, true ) ) : '',
+				'splitDirection'       => $post_id ? $this->sanitize_split_direction_meta( get_post_meta( $post_id, self::SPLIT_DIRECTION_META, true ) ) : '',
+				'layoutOptions'        => $this->get_layout_options_for_editor(),
+				'splitDirectionOptions' => $this->get_split_direction_options_for_editor(),
+				'previewData'          => $post_id ? $this->get_preview_data( $post_id ) : array(),
+				'layoutLabel'          => esc_html__( 'Layout', 'wp-social-post-graphics' ),
+				'panelDirectionLabel'  => esc_html__( 'Panel direction', 'wp-social-post-graphics' ),
+				'previewText'          => esc_html__( 'Preview', 'wp-social-post-graphics' ),
+				'closePreviewText'     => esc_html__( 'Close preview', 'wp-social-post-graphics' ),
+				'previewNoImageText'   => esc_html__( 'Set a featured image to see the full preview.', 'wp-social-post-graphics' ),
+				'landscapeText'        => esc_html__( 'Landscape', 'wp-social-post-graphics' ),
+				'squareText'           => esc_html__( 'Square', 'wp-social-post-graphics' ),
+				'portraitText'         => esc_html__( 'Portrait', 'wp-social-post-graphics' ),
+				'previewNoteText'      => esc_html__( 'Approximate preview of this post. Final fonts and blur can differ slightly.', 'wp-social-post-graphics' ),
 				'carouselMetaKey'      => self::CAROUSEL_SLIDES_META,
 				'badgeSources'         => $post_id ? $this->get_badge_source_values( $post_id ) : array(),
 				'dimensionOptions'     => $this->get_dimension_options_for_editor(),
@@ -1036,6 +1143,10 @@ final class Plugin {
 
 		if ( isset( $_GET['wpspg_dimensions_submitted'] ) ) {
 			$this->update_post_dimensions( $post_id, wp_unslash( $_GET['wpspg_dimensions'] ?? array() ) );
+		}
+
+		if ( isset( $_GET['wpspg_layout_submitted'] ) ) {
+			$this->update_post_layout( $post_id, wp_unslash( $_GET['wpspg_layout'] ?? '' ), wp_unslash( $_GET['wpspg_split_direction'] ?? '' ) );
 		}
 
 		$this->ensure_badge_text( $post_id );
@@ -1521,8 +1632,26 @@ final class Plugin {
 			$frame_bottom = $height - $border_padding;
 		}
 
-		$this->copy_article_image( $image, $source_image, $width, $height, $settings['image_display_mode'], array( $frame_left, $frame_top, $frame_right, $frame_bottom ) );
-		$this->draw_gradient( $image, $width, $height, $settings['overlay_color'], absint( $settings['overlay_opacity'] ), $settings['gradient_direction'] );
+		$settings = $this->apply_post_layout_overrides( $post->ID, $settings );
+		$mode     = (string) $settings['image_display_mode'];
+
+		// The text block normally spans the whole frame; the panel layouts narrow it to the title panel.
+		$text_left = $frame_left;
+		$text_top  = $frame_top;
+
+		if ( 'split_panel' === $mode ) {
+			$split = $this->draw_split_panel_layout( $image, $source_image, $width, $height, array( $frame_left, $frame_top, $frame_right, $frame_bottom ), $settings, absint( $settings['border_radius'] ) );
+			if ( 'side' === $split['direction'] ) {
+				$text_left = $split['panel_left'];
+			} else {
+				$text_top = $split['panel_top'];
+			}
+		} elseif ( 'typographic' === $mode ) {
+			$this->draw_typographic_layout( $image, $source_image, $width, $height, array( $frame_left, $frame_top, $frame_right, $frame_bottom ), $settings );
+		} else {
+			$this->copy_article_image( $image, $source_image, $width, $height, $mode, array( $frame_left, $frame_top, $frame_right, $frame_bottom ) );
+			$this->draw_gradient( $image, $width, $height, $settings['overlay_color'], absint( $settings['overlay_opacity'] ), $settings['gradient_direction'] );
+		}
 
 		$border_thickness = absint( $settings['border_thickness'] );
 		$border_radius    = absint( $settings['border_radius'] );
@@ -1547,17 +1676,17 @@ final class Plugin {
 		$this->draw_rounded_border( $image, $frame_left, $frame_top, $frame_right, $frame_bottom, $border_radius, $border_thickness, $accent_color, $settings['border_line_type'] );
 
 		$inner_padding       = max( 24, (int) round( min( $width, $height ) * 0.035 ) );
-		$content_left        = $frame_left + $inner_padding;
+		$content_left        = $text_left + $inner_padding;
 		$content_right       = $frame_right - $inner_padding;
 		$content_width       = max( 1, $content_right - $content_left );
-		$meta_top            = $frame_top + $inner_padding;
+		$meta_top            = $text_top + $inner_padding;
 		$meta_size           = absint( $settings['badge_font_size'] ) ?: max( 14, (int) round( $width * 0.018 ) );
 		$meta_source         = '' !== trim( $custom_badge ) ? $custom_badge : $this->get_post_meta_label( $post );
 		$meta_text           = $this->fit_text_to_width( $this->decode_text_for_image( $meta_source ), $badge_font_path, $meta_size, $content_width - 28 );
 		$meta_box            = $this->measure_text_box( $meta_text, $badge_font_path, $meta_size );
 		$meta_width          = min( $content_width, $meta_box['width'] + 28 );
 		$meta_height         = $meta_box['height'] + 16;
-		$footer_height       = $this->draw_logo_and_site_url( $image, $logo, $url_font_path, $settings, $width, $height, $frame_left, $frame_right, $frame_bottom, $inner_padding, $this->is_video_post( $post ) );
+		$footer_height       = $this->draw_logo_and_site_url( $image, $logo, $url_font_path, $settings, $width, $height, $text_left, $frame_right, $frame_bottom, $inner_padding, $this->is_video_post( $post ) );
 		$title_bottom_margin = max( 18, (int) round( $height * 0.02 ) );
 		$title_bottom        = max(
 			$meta_top + $meta_height + $title_bottom_margin,
@@ -1697,6 +1826,151 @@ final class Plugin {
 		}
 
 		$this->copy_fit_width_cropped_image( $target, $source, $width, $height );
+	}
+
+	/**
+	 * Resolve the panel direction for the image + title panel layout.
+	 *
+	 * @param string $direction Configured direction: auto, side or stack.
+	 * @param int    $width     Frame width.
+	 * @param int    $height    Frame height.
+	 * @return string side|stack
+	 */
+	private function resolve_split_direction( string $direction, int $width, int $height ): string {
+		if ( 'side' === $direction || 'stack' === $direction ) {
+			return $direction;
+		}
+
+		return $width >= (int) round( $height * 1.2 ) ? 'side' : 'stack';
+	}
+
+	/**
+	 * Draw the whole article image in one part of the frame and a solid title panel in the other.
+	 *
+	 * @param resource             $target    Target image.
+	 * @param resource             $source    Source image.
+	 * @param int                  $width     Canvas width.
+	 * @param int                  $height    Canvas height.
+	 * @param int[]                $frame     Frame left, top, right, bottom.
+	 * @param array<string, mixed> $settings  Plugin settings.
+	 * @param int                  $radius    Frame corner radius.
+	 * @return array{direction:string,panel_left:int,panel_top:int}
+	 */
+	private function draw_split_panel_layout( $target, $source, int $width, int $height, array $frame, array $settings, int $radius ): array {
+		list( $left, $top, $right, $bottom ) = $frame;
+		$frame_width  = max( 1, $right - $left );
+		$frame_height = max( 1, $bottom - $top );
+		$direction    = $this->resolve_split_direction( (string) ( $settings['split_direction'] ?? 'auto' ), $frame_width, $frame_height );
+		$panel        = $this->allocate_hex_color( $target, $settings['panel_color'] );
+
+		// Compose the frame content on a layer so the rounded frame corners can clip it.
+		$layer = imagecreatetruecolor( $width, $height );
+		if ( ! $layer ) {
+			imagefill( $target, 0, 0, $panel );
+			return array(
+				'direction'  => $direction,
+				'panel_left' => $left,
+				'panel_top'  => $top,
+			);
+		}
+
+		imagefill( $layer, 0, 0, $this->allocate_hex_color( $layer, $settings['panel_color'] ) );
+
+		if ( 'side' === $direction ) {
+			$region_width  = (int) round( $frame_width * 0.5 );
+			$region_height = $frame_height;
+			$panel_left    = $left + $region_width;
+			$panel_top     = $top;
+		} else {
+			$region_width  = $frame_width;
+			$region_height = (int) round( $frame_height * 0.58 );
+			$panel_left    = $left;
+			$panel_top     = $top + $region_height;
+		}
+
+		$region = imagecreatetruecolor( max( 1, $region_width ), max( 1, $region_height ) );
+		if ( $region ) {
+			$this->copy_distorted_blurred_background( $region, $source, $region_width, $region_height );
+			$this->copy_contain_image( $region, $source, $region_width, $region_height );
+			imagecopy( $layer, $region, $left, $top, 0, 0, $region_width, $region_height );
+			imagedestroy( $region );
+		}
+
+		imagefill( $target, 0, 0, $panel );
+		$radius = min( $radius, (int) floor( min( $frame_width, $frame_height ) / 2 ) );
+		for ( $y = $top; $y < $bottom; $y++ ) {
+			$inset = 0;
+			if ( $radius > 0 ) {
+				$dy = 0;
+				if ( $y < $top + $radius ) {
+					$dy = $top + $radius - $y;
+				} elseif ( $y >= $bottom - $radius ) {
+					$dy = $y - ( $bottom - $radius ) + 1;
+				}
+				if ( $dy > 0 ) {
+					$inset = (int) ceil( $radius - sqrt( max( 0, $radius * $radius - $dy * $dy ) ) );
+				}
+			}
+			imagecopy( $target, $layer, $left + $inset, $y, $left + $inset, $y, max( 1, $frame_width - ( 2 * $inset ) ), 1 );
+		}
+		imagedestroy( $layer );
+
+		return array(
+			'direction'  => $direction,
+			'panel_left' => $panel_left,
+			'panel_top'  => $panel_top,
+		);
+	}
+
+	/**
+	 * Draw a solid background with the article image only as a faint texture and a round thumbnail.
+	 *
+	 * @param resource             $target   Target image.
+	 * @param resource             $source   Source image.
+	 * @param int                  $width    Canvas width.
+	 * @param int                  $height   Canvas height.
+	 * @param int[]                $frame    Frame left, top, right, bottom.
+	 * @param array<string, mixed> $settings Plugin settings.
+	 */
+	private function draw_typographic_layout( $target, $source, int $width, int $height, array $frame, array $settings ): void {
+		imagefill( $target, 0, 0, $this->allocate_hex_color( $target, $settings['panel_color'] ) );
+
+		if ( ! empty( $settings['typographic_texture'] ) ) {
+			$texture = imagecreatetruecolor( $width, $height );
+			if ( $texture ) {
+				$this->copy_distorted_blurred_background( $texture, $source, $width, $height );
+				// Blend the blurred image at 20% over the solid colour.
+				imagecopymerge( $target, $texture, 0, 0, 0, 0, $width, $height, 20 );
+				imagedestroy( $texture );
+			}
+		}
+
+		if ( empty( $settings['typographic_thumbnail'] ) ) {
+			return;
+		}
+
+		list( $left, $top, $right, $bottom ) = $frame;
+		$size   = max( 48, (int) round( min( $right - $left, $bottom - $top ) * 0.2 ) );
+		$margin = max( 24, (int) round( min( $width, $height ) * 0.05 ) );
+		$thumb  = imagecreatetruecolor( $size, $size );
+		if ( ! $thumb ) {
+			return;
+		}
+
+		$this->copy_fit_width_cropped_image( $thumb, $source, $size, $size );
+		$thumb_left = $right - $margin - $size;
+		$thumb_top  = $top + $margin;
+		$center     = ( $size - 1 ) / 2;
+		for ( $y = 0; $y < $size; $y++ ) {
+			$half = sqrt( max( 0, ( $size / 2 ) * ( $size / 2 ) - ( $y - $center ) * ( $y - $center ) ) );
+			$x0   = (int) round( $center - $half );
+			$len  = (int) round( $half * 2 );
+			if ( $len > 0 ) {
+				imagecopy( $target, $thumb, $thumb_left + $x0, $thumb_top + $y, $x0, $y, $len, 1 );
+			}
+		}
+		imagedestroy( $thumb );
+		imagearc( $target, $thumb_left + (int) $center, $thumb_top + (int) $center, $size, $size, 0, 360, $this->allocate_hex_color( $target, $settings['accent_color'] ) );
 	}
 
 	/**
@@ -2487,6 +2761,9 @@ final class Plugin {
 		if ( isset( $_POST['wpspg_dimensions_submitted'] ) ) {
 			$this->update_post_dimensions( $post_id, wp_unslash( $_POST['wpspg_dimensions'] ?? array() ) );
 		}
+		if ( isset( $_POST['wpspg_layout_submitted'] ) ) {
+			$this->update_post_layout( $post_id, wp_unslash( $_POST['wpspg_layout'] ?? '' ), wp_unslash( $_POST['wpspg_split_direction'] ?? '' ) );
+		}
 	}
 
 	/**
@@ -2513,6 +2790,21 @@ final class Plugin {
 				<?php endforeach; ?>
 			</div>
 			<p class="description"><?php esc_html_e( 'Required one-line subtitle or description for the badge. Use the checkboxes to fill it from post metadata, then edit as needed.', 'wp-social-post-graphics' ); ?></p>
+			<div class="wpspg-layout-options">
+				<p><strong><?php esc_html_e( 'Layout', 'wp-social-post-graphics' ); ?></strong></p>
+				<input type="hidden" name="wpspg_layout_submitted" value="1" />
+				<select id="wpspg_layout" name="wpspg_layout" class="widefat">
+					<?php foreach ( $this->get_layout_options_for_editor() as $option ) : ?>
+						<option value="<?php echo esc_attr( $option['key'] ); ?>" <?php selected( $this->sanitize_layout_meta( get_post_meta( $post_id, self::LAYOUT_META, true ) ), $option['key'] ); ?>><?php echo esc_html( $option['label'] ); ?></option>
+					<?php endforeach; ?>
+				</select>
+				<p class="wpspg-split-direction-field"><label for="wpspg_split_direction_post"><?php esc_html_e( 'Panel direction', 'wp-social-post-graphics' ); ?></label>
+				<select id="wpspg_split_direction_post" name="wpspg_split_direction" class="widefat">
+					<?php foreach ( $this->get_split_direction_options_for_editor() as $option ) : ?>
+						<option value="<?php echo esc_attr( $option['key'] ); ?>" <?php selected( $this->sanitize_split_direction_meta( get_post_meta( $post_id, self::SPLIT_DIRECTION_META, true ) ), $option['key'] ); ?>><?php echo esc_html( $option['label'] ); ?></option>
+					<?php endforeach; ?>
+				</select></p>
+			</div>
 			<div class="wpspg-dimension-options">
 				<p><strong><?php esc_html_e( 'Graphics to generate', 'wp-social-post-graphics' ); ?></strong></p>
 				<input type="hidden" name="wpspg_dimensions_submitted" value="1" />
@@ -3717,6 +4009,97 @@ final class Plugin {
 	}
 
 	/**
+	 * Layout choices for how the article image is placed.
+	 *
+	 * @return array<string,string>
+	 */
+	private function get_layout_options(): array {
+		return array(
+			'split_panel'             => __( 'Image + title panel', 'wp-social-post-graphics' ),
+			'typographic'             => __( 'Typographic (image as texture)', 'wp-social-post-graphics' ),
+			'fit_width_cropped'       => __( 'Cover canvas with centered crop', 'wp-social-post-graphics' ),
+			'centered_contained_blur' => __( 'Whole image over blurred fill', 'wp-social-post-graphics' ),
+			'contained_in_frame_blur' => __( 'Contained inside frame with blurred fill', 'wp-social-post-graphics' ),
+		);
+	}
+
+	/**
+	 * Panel direction choices for the image + title panel layout.
+	 *
+	 * @return array<string,string>
+	 */
+	private function get_split_direction_options(): array {
+		return array(
+			'auto'  => __( 'Automatic (side by side on landscape, stacked otherwise)', 'wp-social-post-graphics' ),
+			'side'  => __( 'Image left, title right', 'wp-social-post-graphics' ),
+			'stack' => __( 'Image on top, title below', 'wp-social-post-graphics' ),
+		);
+	}
+
+	/**
+	 * Sanitize the per-post layout override ('' means use the default).
+	 *
+	 * @param mixed $value Raw value.
+	 */
+	public function sanitize_layout_meta( $value ): string {
+		$value = sanitize_key( is_string( $value ) ? $value : '' );
+
+		return isset( $this->get_layout_options()[ $value ] ) ? $value : '';
+	}
+
+	/**
+	 * Sanitize the per-post panel direction override ('' means use the default).
+	 *
+	 * @param mixed $value Raw value.
+	 */
+	public function sanitize_split_direction_meta( $value ): string {
+		$value = sanitize_key( is_string( $value ) ? $value : '' );
+
+		return isset( $this->get_split_direction_options()[ $value ] ) ? $value : '';
+	}
+
+	/**
+	 * Settings with the per-post layout overrides applied.
+	 *
+	 * @param int                  $post_id  Post ID.
+	 * @param array<string, mixed> $settings Plugin settings.
+	 * @return array<string, mixed>
+	 */
+	private function apply_post_layout_overrides( int $post_id, array $settings ): array {
+		$layout = $this->sanitize_layout_meta( get_post_meta( $post_id, self::LAYOUT_META, true ) );
+		if ( '' !== $layout ) {
+			$settings['image_display_mode'] = $layout;
+		}
+
+		$direction = $this->sanitize_split_direction_meta( get_post_meta( $post_id, self::SPLIT_DIRECTION_META, true ) );
+		if ( '' !== $direction ) {
+			$settings['split_direction'] = $direction;
+		}
+
+		return $settings;
+	}
+
+	/**
+	 * Store the per-post layout choices.
+	 *
+	 * @param int   $post_id   Post ID.
+	 * @param mixed $layout    Raw layout.
+	 * @param mixed $direction Raw panel direction.
+	 */
+	private function update_post_layout( int $post_id, $layout, $direction ): void {
+		foreach ( array(
+			self::LAYOUT_META          => $this->sanitize_layout_meta( $layout ),
+			self::SPLIT_DIRECTION_META => $this->sanitize_split_direction_meta( $direction ),
+		) as $key => $value ) {
+			if ( '' === $value ) {
+				delete_post_meta( $post_id, $key );
+			} else {
+				update_post_meta( $post_id, $key, $value );
+			}
+		}
+	}
+
+	/**
 	 * Get dimensions selected for a post.
 	 *
 	 * @param int $post_id Post ID.
@@ -3950,13 +4333,102 @@ final class Plugin {
 		$options = array();
 
 		foreach ( self::DIMENSIONS as $key => $dimension ) {
+			$ratio   = $dimension['width'] / max( 1, $dimension['height'] );
 			$options[] = array(
-				'key'   => $key,
-				'label' => sprintf( '%s (%d × %d)', $dimension['label'], $dimension['width'], $dimension['height'] ),
+				'key'    => $key,
+				'label'  => sprintf( '%s (%d × %d)', $dimension['label'], $dimension['width'], $dimension['height'] ),
+				'width'  => $dimension['width'],
+				'height' => $dimension['height'],
+				'safe'   => $dimension['safe_area'] ?? array(),
+				'group'  => $ratio > 1.2 ? 'landscape' : ( $ratio < 0.95 ? 'portrait' : 'square' ),
 			);
 		}
 
 		return $options;
+	}
+
+	/**
+	 * Layout choices for the editor, with the site default first.
+	 *
+	 * @return array<int,array{key:string,label:string}>
+	 */
+	private function get_layout_options_for_editor(): array {
+		$layouts = $this->get_layout_options();
+		$default = $this->get_settings()['image_display_mode'] ?? '';
+		$options = array(
+			array(
+				'key'   => '',
+				/* translators: %s: name of the default layout */
+				'label' => sprintf( esc_html__( 'Default (%s)', 'wp-social-post-graphics' ), $layouts[ $default ] ?? '' ),
+			),
+		);
+
+		foreach ( $layouts as $key => $label ) {
+			$options[] = array(
+				'key'   => $key,
+				'label' => $label,
+			);
+		}
+
+		return $options;
+	}
+
+	/**
+	 * Panel direction choices for the editor, with the site default first.
+	 *
+	 * @return array<int,array{key:string,label:string}>
+	 */
+	private function get_split_direction_options_for_editor(): array {
+		$directions = $this->get_split_direction_options();
+		$default    = $this->get_settings()['split_direction'] ?? 'auto';
+		$options    = array(
+			array(
+				'key'   => '',
+				/* translators: %s: name of the default panel direction */
+				'label' => sprintf( esc_html__( 'Default (%s)', 'wp-social-post-graphics' ), $directions[ $default ] ?? '' ),
+			),
+		);
+
+		foreach ( $directions as $key => $label ) {
+			$options[] = array(
+				'key'   => $key,
+				'label' => $label,
+			);
+		}
+
+		return $options;
+	}
+
+	/**
+	 * Data the editor preview needs to draw this post's graphic.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return array<string,mixed>
+	 */
+	private function get_preview_data( int $post_id ): array {
+		$post     = get_post( $post_id );
+		$settings = $this->get_settings();
+		$keys     = array( 'border_padding', 'border_thickness', 'border_radius', 'border_line_type', 'text_color', 'accent_color', 'panel_color', 'overlay_color', 'overlay_opacity', 'gradient_direction', 'badge_background_color', 'badge_background_opacity', 'badge_background_radius', 'badge_font_size', 'url_font_size', 'title_font_size', 'title_vertical_alignment', 'split_direction', 'image_display_mode', 'typographic_texture', 'typographic_thumbnail' );
+		$preview  = array();
+		foreach ( $keys as $key ) {
+			$preview[ $key ] = $settings[ $key ] ?? '';
+		}
+
+		$thumbnail_id = get_post_thumbnail_id( $post_id );
+		$logo_id      = absint( $settings['logo_attachment_id'] ?? 0 );
+		$url          = trim( (string) ( $settings['custom_site_url_text'] ?? '' ) );
+		if ( '' === $url ) {
+			$url = (string) wp_parse_url( home_url(), PHP_URL_HOST );
+		}
+
+		return array(
+			'settings'   => $preview,
+			'imageUrl'   => $thumbnail_id ? (string) wp_get_attachment_image_url( $thumbnail_id, 'large' ) : '',
+			'logoUrl'    => $logo_id ? (string) wp_get_attachment_image_url( $logo_id, 'medium' ) : '',
+			'title'      => $post instanceof WP_Post ? $this->decode_text_for_image( trim( get_the_title( $post ) ) ) : '',
+			'badge'      => $post instanceof WP_Post ? $this->decode_text_for_image( $this->get_category_badge_override( $post_id ) ?: $this->get_post_meta_label( $post ) ) : '',
+			'urlText'    => $url,
+		);
 	}
 
 	/**
@@ -3989,6 +4461,10 @@ final class Plugin {
 			'url_background_radius'     => 0,
 			'custom_site_url_text'      => '',
 			'image_display_mode'        => 'fit_width_cropped',
+			'split_direction'           => 'auto',
+			'panel_color'               => '#14315c',
+			'typographic_texture'       => true,
+			'typographic_thumbnail'     => true,
 			'logo_attachment_id'        => 0,
 			'custom_font_path'          => '',
 			'badge_font_path'           => '',

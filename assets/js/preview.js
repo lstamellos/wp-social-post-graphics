@@ -1,0 +1,302 @@
+/**
+ * Canvas preview of a generated social graphic.
+ *
+ * Mirrors the layout logic of the PHP generator closely enough for a quick visual check.
+ * Used by the settings page (sample image) and by the post editor (the post's own data).
+ */
+(function (window) {
+	'use strict';
+
+	function hex(value, fallback) {
+		value = String(value || '').trim();
+		return /^#[0-9a-f]{3}([0-9a-f]{3})?$/i.test(value) ? value : fallback;
+	}
+
+	function rgba(color, percent) {
+		var c = hex(color, '#000000').replace('#', '');
+		if (c.length === 3) {
+			c = c.split('').map(function (ch) { return ch + ch; }).join('');
+		}
+		return 'rgba(' + parseInt(c.slice(0, 2), 16) + ',' + parseInt(c.slice(2, 4), 16) + ',' + parseInt(c.slice(4, 6), 16) + ',' + (Math.max(0, Math.min(100, percent)) / 100) + ')';
+	}
+
+	function num(value, fallback) {
+		var n = parseInt(value, 10);
+		return isFinite(n) ? n : fallback;
+	}
+
+	function roundRect(ctx, x, y, w, h, r) {
+		r = Math.max(0, Math.min(r, w / 2, h / 2));
+		ctx.beginPath();
+		ctx.moveTo(x + r, y);
+		ctx.lineTo(x + w - r, y);
+		ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+		ctx.lineTo(x + w, y + h - r);
+		ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+		ctx.lineTo(x + r, y + h);
+		ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+		ctx.lineTo(x, y + r);
+		ctx.quadraticCurveTo(x, y, x + r, y);
+		ctx.closePath();
+	}
+
+	function size(img) {
+		return { w: img.naturalWidth || img.width || 1, h: img.naturalHeight || img.height || 1 };
+	}
+
+	function drawCover(ctx, img, x, y, w, h) {
+		var s = size(img);
+		var scale = Math.max(w / s.w, h / s.h);
+		var sw = w / scale;
+		var sh = h / scale;
+		ctx.drawImage(img, (s.w - sw) / 2, (s.h - sh) / 2, sw, sh, x, y, w, h);
+	}
+
+	function drawContain(ctx, img, x, y, w, h) {
+		var s = size(img);
+		var scale = Math.min(w / s.w, h / s.h);
+		var dw = s.w * scale;
+		var dh = s.h * scale;
+		ctx.drawImage(img, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+	}
+
+	// Cheap blur: shrink the image a lot, then stretch it back with smoothing.
+	function drawBlurred(ctx, img, x, y, w, h) {
+		var small = window.document.createElement('canvas');
+		small.width = Math.max(2, Math.round(w / 40));
+		small.height = Math.max(2, Math.round(h / 40));
+		small.getContext('2d').drawImage(img, 0, 0, small.width, small.height);
+		ctx.imageSmoothingEnabled = true;
+		ctx.imageSmoothingQuality = 'high';
+		ctx.drawImage(small, x, y, w, h);
+	}
+
+	function wrap(ctx, text, maxWidth) {
+		var words = String(text || '').split(/\s+/).filter(Boolean);
+		var lines = [];
+		var line = '';
+		words.forEach(function (word) {
+			var candidate = line ? line + ' ' + word : word;
+			if (!line || ctx.measureText(candidate).width <= maxWidth) {
+				line = candidate;
+			} else {
+				lines.push(line);
+				line = word;
+			}
+		});
+		if (line) {
+			lines.push(line);
+		}
+		return lines;
+	}
+
+	function overlay(ctx, w, h, s) {
+		var dir = s.gradient_direction || 'top_to_bottom';
+		var horizontal = dir === 'left_to_right' || dir === 'right_to_left' || dir === 'dark_center_light_edges_horizontal';
+		var g = horizontal ? ctx.createLinearGradient(0, 0, w, 0) : ctx.createLinearGradient(0, 0, 0, h);
+		var opacity = num(s.overlay_opacity, 100);
+		var color = hex(s.overlay_color, '#000000');
+		var stops = [0, 0.25, 0.5, 0.75, 1];
+		stops.forEach(function (p) {
+			var i;
+			if (dir === 'bottom_to_top' || dir === 'right_to_left') {
+				i = p;
+			} else if (dir.indexOf('dark_center') === 0) {
+				i = 1 - Math.min(1, Math.abs(p - 0.5) * 2);
+			} else {
+				i = 1 - p;
+			}
+			g.addColorStop(p, rgba(color, opacity * i));
+		});
+		ctx.fillStyle = g;
+		ctx.fillRect(0, 0, w, h);
+	}
+
+	/**
+	 * Render a preview.
+	 *
+	 * @param {HTMLCanvasElement} canvas Target.
+	 * @param {Object} o Options: width, height, safe {top,right,bottom,left}, image, logo, title, badge, urlText, layout, direction, settings.
+	 */
+	function render(canvas, o) {
+		var ctx = canvas.getContext('2d');
+		var s = o.settings || {};
+		var W = o.width;
+		var H = o.height;
+		var safe = o.safe || { top: 0, right: 0, bottom: 0, left: 0 };
+		var pad = num(s.border_padding, 20);
+		var fl = safe.left + pad;
+		var ft = safe.top + pad;
+		var fr = W - safe.right - pad;
+		var fb = H - safe.bottom - pad;
+		var radius = num(s.border_radius, 15);
+		var layout = o.layout || s.image_display_mode || 'fit_width_cropped';
+		var textColor = hex(s.text_color, '#ffffff');
+		var panel = hex(s.panel_color, '#14315c');
+		var inner = Math.max(24, Math.round(Math.min(W, H) * 0.035));
+		var textLeft = fl;
+		var textTop = ft;
+		var img = o.image;
+		var fw;
+		var fh;
+		var dir;
+		var rw;
+		var rh;
+
+		if (fr <= fl) { fl = pad; fr = W - pad; }
+		if (fb <= ft) { ft = pad; fb = H - pad; }
+		fw = fr - fl;
+		fh = fb - ft;
+		textLeft = fl;
+		textTop = ft;
+
+		canvas.width = W;
+		canvas.height = H;
+		ctx.clearRect(0, 0, W, H);
+		ctx.fillStyle = '#222';
+		ctx.fillRect(0, 0, W, H);
+
+		if (layout === 'split_panel') {
+			dir = o.direction || s.split_direction || 'auto';
+			if (dir !== 'side' && dir !== 'stack') {
+				dir = fw >= fh * 1.2 ? 'side' : 'stack';
+			}
+			ctx.fillStyle = panel;
+			ctx.fillRect(0, 0, W, H);
+			ctx.save();
+			roundRect(ctx, fl, ft, fw, fh, radius);
+			ctx.clip();
+			ctx.fillStyle = panel;
+			ctx.fillRect(fl, ft, fw, fh);
+			if (dir === 'side') {
+				rw = Math.round(fw * 0.5);
+				rh = fh;
+				textLeft = fl + rw;
+			} else {
+				rw = fw;
+				rh = Math.round(fh * 0.58);
+				textTop = ft + rh;
+			}
+			if (img) {
+				ctx.save();
+				ctx.beginPath();
+				ctx.rect(fl, ft, rw, rh);
+				ctx.clip();
+				drawBlurred(ctx, img, fl, ft, rw, rh);
+				drawContain(ctx, img, fl, ft, rw, rh);
+				ctx.restore();
+			}
+			ctx.restore();
+		} else if (layout === 'typographic') {
+			ctx.fillStyle = panel;
+			ctx.fillRect(0, 0, W, H);
+			if (img && s.typographic_texture !== false && s.typographic_texture !== '' && s.typographic_texture !== '0') {
+				ctx.globalAlpha = 0.2;
+				drawBlurred(ctx, img, 0, 0, W, H);
+				ctx.globalAlpha = 1;
+			}
+			if (img && s.typographic_thumbnail !== false && s.typographic_thumbnail !== '' && s.typographic_thumbnail !== '0') {
+				var t = Math.max(48, Math.round(Math.min(fw, fh) * 0.2));
+				var margin = Math.max(24, Math.round(Math.min(W, H) * 0.05));
+				ctx.save();
+				ctx.beginPath();
+				ctx.arc(fr - margin - t / 2, ft + margin + t / 2, t / 2, 0, Math.PI * 2);
+				ctx.clip();
+				drawCover(ctx, img, fr - margin - t, ft + margin, t, t);
+				ctx.restore();
+				ctx.strokeStyle = hex(s.accent_color, '#ffffff');
+				ctx.lineWidth = 1;
+				ctx.beginPath();
+				ctx.arc(fr - margin - t / 2, ft + margin + t / 2, t / 2, 0, Math.PI * 2);
+				ctx.stroke();
+			}
+		} else {
+			if (img) {
+				if (layout === 'centered_contained_blur') {
+					drawBlurred(ctx, img, 0, 0, W, H);
+					drawContain(ctx, img, 0, 0, W, H);
+				} else if (layout === 'contained_in_frame_blur') {
+					drawBlurred(ctx, img, 0, 0, W, H);
+					drawContain(ctx, img, fl, ft, fw, fh);
+				} else {
+					drawCover(ctx, img, 0, 0, W, H);
+				}
+			}
+			overlay(ctx, W, H, s);
+		}
+
+		// Frame.
+		ctx.strokeStyle = hex(s.accent_color, '#ffffff');
+		ctx.lineWidth = Math.max(1, num(s.border_thickness, 2));
+		ctx.setLineDash(s.border_line_type === 'dashed' ? [30, 18] : (s.border_line_type === 'dotted' ? [3, 15] : []));
+		roundRect(ctx, fl, ft, fw, fh, radius);
+		ctx.stroke();
+		ctx.setLineDash([]);
+
+		// Text block.
+		var contentLeft = textLeft + inner;
+		var contentRight = fr - inner;
+		var contentWidth = Math.max(1, contentRight - contentLeft);
+		var badgeSize = num(s.badge_font_size, 0) || Math.max(14, Math.round(W * 0.018));
+		var urlSize = num(s.url_font_size, 0) || Math.max(14, Math.round(W * 0.018));
+		var titleSize = num(s.title_font_size, 0) || Math.max(24, Math.round(W * 0.056));
+		var minTitle = Math.min(titleSize, Math.max(18, Math.round(Math.min(W, H) * 0.035)));
+		var badgeTop = textTop + inner;
+		var badgeH = badgeSize + 18;
+		var footerH = Math.max(o.logo ? Math.max(28, Math.round(H * 0.055)) : 0, urlSize) + Math.max(18, Math.round(H * 0.012));
+		var gap = Math.max(18, Math.round(H * 0.02));
+		var titleTop = badgeTop + badgeH + gap;
+		var titleBottom = Math.max(badgeTop + badgeH + gap, fb - inner - footerH - gap);
+		var areaH = Math.max(1, titleBottom - titleTop);
+		var lines;
+		var lineH;
+		var maxLines;
+		var y;
+
+		ctx.textBaseline = 'alphabetic';
+		if (o.badge) {
+			ctx.font = '700 ' + badgeSize + 'px sans-serif';
+			var bw = Math.min(contentWidth, ctx.measureText(o.badge).width + 28);
+			ctx.fillStyle = rgba(s.badge_background_color || '#000000', num(s.badge_background_opacity, 61));
+			roundRect(ctx, contentLeft, badgeTop, bw, badgeH, num(s.badge_background_radius, 0));
+			ctx.fill();
+			ctx.fillStyle = textColor;
+			ctx.fillText(o.badge, contentLeft + 14, badgeTop + badgeSize + 9, contentWidth - 28);
+		}
+
+		ctx.font = '700 ' + titleSize + 'px sans-serif';
+		for (; ; titleSize -= 2) {
+			ctx.font = '700 ' + titleSize + 'px sans-serif';
+			lines = wrap(ctx, o.title, contentWidth);
+			lineH = titleSize * 1.22;
+			if (lines.length * lineH <= areaH || titleSize <= minTitle) {
+				break;
+			}
+		}
+		maxLines = Math.max(1, Math.floor(areaH / lineH));
+		lines = lines.slice(0, maxLines);
+		var align = s.title_vertical_alignment || 'bottom';
+		var block = lines.length * lineH;
+		y = align === 'top' ? titleTop : (align === 'middle' ? titleTop + Math.max(0, (areaH - block) / 2) : titleTop + Math.max(0, areaH - block));
+		ctx.fillStyle = textColor;
+		lines.forEach(function (line) {
+			y += lineH;
+			ctx.fillText(line, contentLeft, y - titleSize * 0.22, contentWidth);
+		});
+
+		// Footer: logo and URL.
+		ctx.font = '600 ' + urlSize + 'px sans-serif';
+		ctx.fillStyle = textColor;
+		if (o.urlText) {
+			var uw = ctx.measureText(o.urlText).width;
+			ctx.fillText(o.urlText, contentRight - uw, fb - inner);
+		}
+		if (o.logo) {
+			var lh = Math.max(28, Math.round(H * 0.055));
+			var ls = size(o.logo);
+			ctx.drawImage(o.logo, contentLeft, fb - inner - lh, Math.round(ls.w * (lh / ls.h)), lh);
+		}
+	}
+
+	window.WPSPGPreview = { render: render };
+}(window));

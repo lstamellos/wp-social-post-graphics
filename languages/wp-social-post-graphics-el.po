@@ -65,7 +65,7 @@ msgid "Centered-contained with blurred fill"
 msgstr ""
 
 msgid "Cover canvas with centered crop"
-msgstr ""
+msgstr "Γέμισμα καμβά με κεντραρισμένο κόψιμο"
 
 msgid "Choose how each article featured image is placed before text, backgrounds, and frame are added."
 msgstr ""
@@ -468,3 +468,90 @@ msgstr ""
 
 msgid "Dark center to light edges horizontal"
 msgstr ""
+
+msgid "Approximate preview of this post. Final fonts and blur can differ slightly."
+msgstr "Κατά προσέγγιση προεπισκόπηση αυτού του άρθρου. Οι τελικές γραμματοσειρές και το θόλωμα μπορεί να διαφέρουν λίγο."
+
+msgid "Automatic (side by side on landscape, stacked otherwise)"
+msgstr "Αυτόματη (πλάι-πλάι στα οριζόντια, πάνω-κάτω στα υπόλοιπα)"
+
+msgid "Badges"
+msgstr "Badges"
+
+msgid "Close preview"
+msgstr "Κλείσιμο preview"
+
+msgid "Colors and overlay"
+msgstr "Χρώματα και overlay"
+
+msgid "Default (%s)"
+msgstr "Προεπιλογή (%s)"
+
+msgid "Default layout"
+msgstr "Προεπιλεγμένο layout"
+
+msgid "General"
+msgstr "Γενικά"
+
+msgid "Image + title panel"
+msgstr "Εικόνα + πάνελ τίτλου"
+
+msgid "Image left, title right"
+msgstr "Εικόνα αριστερά, τίτλος δεξιά"
+
+msgid "Image on top, title below"
+msgstr "Εικόνα πάνω, τίτλος κάτω"
+
+msgid "Landscape"
+msgstr "Οριζόντιες"
+
+msgid "Layout"
+msgstr "Layout"
+
+msgid "Panel color"
+msgstr "Χρώμα πάνελ"
+
+msgid "Panel direction"
+msgstr "Διάταξη πάνελ"
+
+msgid "Portrait"
+msgstr "Κάθετες"
+
+msgid "Preview"
+msgstr "Preview"
+
+msgid "Sample post title for social graphics"
+msgstr "Δείγμα τίτλου άρθρου για γραφικά social"
+
+msgid "Set a featured image to see the full preview."
+msgstr "Ορίστε εικόνα άρθρου για να δείτε ολόκληρο το preview."
+
+msgid "Set the reusable brand asset and choose the default layout for featured images."
+msgstr "Ορίστε το λογότυπο και το προεπιλεγμένο layout για τις εικόνες άρθρων."
+
+msgid "Show a small round thumbnail of the article image"
+msgstr "Εμφάνιση μικρού στρογγυλού thumbnail της εικόνας άρθρου"
+
+msgid "Show the article image as a faint blurred texture"
+msgstr "Εμφάνιση της εικόνας άρθρου ως αχνή θολή υφή"
+
+msgid "Solid color behind the title in the panel and typographic layouts."
+msgstr "Ενιαίο χρώμα πίσω από τον τίτλο στα layouts πάνελ και τυπογραφικό."
+
+msgid "Square"
+msgstr "Τετράγωνη"
+
+msgid "Style category/date and site URL badges."
+msgstr "Στυλ για τα badges κατηγορίας/ημερομηνίας και URL."
+
+msgid "Typographic (image as texture)"
+msgstr "Τυπογραφικό (εικόνα ως υφή)"
+
+msgid "Typographic layout"
+msgstr "Τυπογραφικό layout"
+
+msgid "Used for every post unless a different layout is chosen in that post's editor."
+msgstr "Χρησιμοποιείται σε κάθε άρθρο εκτός αν επιλεγεί άλλο layout στον editor του άρθρου."
+
+msgid "Whole image over blurred fill"
+msgstr "Ολόκληρη εικόνα πάνω σε θολό φόντο"

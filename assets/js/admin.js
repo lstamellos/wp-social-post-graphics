@@ -13,6 +13,67 @@
 		return String(value || '').slice(0, maxLength);
 	}
 
+	var layoutState = {
+		layout: String(config.layout || ''),
+		direction: String(config.splitDirection || '')
+	};
+	var imageCache = {};
+
+	function loadImage(url, callback) {
+		var image;
+		if (!url) {
+			callback(null);
+			return;
+		}
+		if (imageCache[url]) {
+			if (imageCache[url].complete) {
+				callback(imageCache[url].ok ? imageCache[url] : null);
+			} else {
+				imageCache[url].addEventListener('load', function () { callback(imageCache[url]); });
+				imageCache[url].addEventListener('error', function () { callback(null); });
+			}
+			return;
+		}
+		image = new window.Image();
+		imageCache[url] = image;
+		image.onload = function () { image.ok = true; callback(image); };
+		image.onerror = function () { image.ok = false; callback(null); };
+		image.src = url;
+	}
+
+	function drawPostPreview(canvas, option, state) {
+		var data = config.previewData || {};
+		var settings = data.settings || {};
+		var token = String(Date.now()) + Math.random();
+
+		canvas.setAttribute('data-token', token);
+		loadImage(state.imageUrl, function (image) {
+			loadImage(data.logoUrl, function (logo) {
+				if (canvas.getAttribute('data-token') !== token || !window.WPSPGPreview) {
+					return;
+				}
+				window.WPSPGPreview.render(canvas, {
+					width: option.width,
+					height: option.height,
+					safe: option.safe && option.safe.top !== undefined ? option.safe : { top: 0, right: 0, bottom: 0, left: 0 },
+					image: image,
+					logo: logo,
+					title: state.title || '',
+					badge: state.badge || '',
+					urlText: data.urlText || '',
+					layout: state.layout || settings.image_display_mode,
+					direction: state.direction || settings.split_direction,
+					settings: settings
+				});
+			});
+		});
+	}
+
+	function effectiveLayout(layout) {
+		var settings = (config.previewData || {}).settings || {};
+		return layout || settings.image_display_mode || '';
+	}
+
 	function urlWithBadgeOptions(url, badgeText, dimensions) {
 		var parsedUrl;
 
@@ -25,6 +86,9 @@
 			parsedUrl.searchParams.set('category_badge_text', limitBadgeText(badgeText));
 			parsedUrl.searchParams.delete('wpspg_dimensions[]');
 			parsedUrl.searchParams.set('wpspg_dimensions_submitted', '1');
+			parsedUrl.searchParams.set('wpspg_layout_submitted', '1');
+			parsedUrl.searchParams.set('wpspg_layout', layoutState.layout);
+			parsedUrl.searchParams.set('wpspg_split_direction', layoutState.direction);
 			(dimensions || getSelectedDimensions()).forEach(function (dimension) {
 				parsedUrl.searchParams.append('wpspg_dimensions[]', dimension);
 			});
@@ -136,6 +200,10 @@
 		var CheckboxControl;
 		var Button;
 		var TextareaControl;
+		var SelectControl;
+		var PanelBody;
+		var useEffect;
+		var useRef;
 		var slideMediaFrame;
 		var registered = false;
 
@@ -154,6 +222,27 @@
 		CheckboxControl = window.wp.components.CheckboxControl;
 		Button = window.wp.components.Button;
 		TextareaControl = window.wp.components.TextareaControl;
+		SelectControl = window.wp.components.SelectControl;
+		PanelBody = window.wp.components.PanelBody;
+		useEffect = window.wp.element.useEffect;
+		useRef = window.wp.element.useRef;
+
+		function DimensionPreview(props) {
+			var canvasRef = useRef(null);
+			var state = props.state;
+
+			useEffect(function () {
+				if (canvasRef.current) {
+					drawPostPreview(canvasRef.current, props.option, state);
+				}
+			}, [props.option.key, state.layout, state.direction, state.badge, state.title, state.imageUrl]);
+
+			return el('div', { className: 'wpspg-dimension-preview' },
+				state.imageUrl ? null : el('p', { className: 'wpspg-editor-help' }, config.previewNoImageText || 'Set a featured image to see the full preview.'),
+				el('canvas', { ref: canvasRef, className: 'wpspg-dimension-preview-canvas', 'aria-label': props.option.label }),
+				el('p', { className: 'wpspg-editor-help' }, config.previewNoteText || 'Approximate preview of this post.')
+			);
+		}
 
 		function SocialPostGraphicsPanel() {
 			var badgeState = useState(limitBadgeText(config.badgeText || ''));
@@ -168,7 +257,67 @@
 			var carouselState = useState(sanitizeCarouselSlides(config.carouselSlides || []));
 			var carouselSlides = carouselState[0];
 			var setCarouselSlides = carouselState[1];
-			var generateUrl = urlWithBadgeOptions(config.generateUrl, badgeText, dimensions);
+			var layoutChoiceState = useState(layoutState.layout);
+			var layoutChoice = layoutChoiceState[0];
+			var setLayoutChoice = layoutChoiceState[1];
+			var directionChoiceState = useState(layoutState.direction);
+			var directionChoice = directionChoiceState[0];
+			var setDirectionChoice = directionChoiceState[1];
+			var openPreviewState = useState({});
+			var openPreviews = openPreviewState[0];
+			var setOpenPreviews = openPreviewState[1];
+			var editorData = window.wp.data.useSelect(function (select) {
+				var editor = select('core/editor');
+				var mediaId = editor.getEditedPostAttribute('featured_media');
+				var media = mediaId ? select('core').getMedia(mediaId) : null;
+				var sizes = media && media.media_details && media.media_details.sizes;
+				return {
+					hasImage: !!mediaId,
+					imageUrl: media ? ((sizes && sizes.large && sizes.large.source_url) || media.source_url || '') : '',
+					title: editor.getEditedPostAttribute('title') || ''
+				};
+			}, []);
+			var previewState = {
+				layout: layoutChoice,
+				direction: directionChoice,
+				badge: badgeText || (config.previewData && config.previewData.badge) || '',
+				title: editorData.title || (config.previewData && config.previewData.title) || '',
+				imageUrl: editorData.hasImage ? (editorData.imageUrl || (config.previewData && config.previewData.imageUrl) || '') : ''
+			};
+			var showDirection = effectiveLayout(layoutChoice) === 'split_panel';
+			var generateUrl;
+
+			layoutState.layout = layoutChoice;
+			layoutState.direction = directionChoice;
+			generateUrl = urlWithBadgeOptions(config.generateUrl, badgeText, dimensions);
+
+			function syncLayoutMeta(key, value) {
+				var meta = {};
+				if (window.wp && window.wp.data && key) {
+					meta[key] = value;
+					window.wp.data.dispatch('core/editor').editPost({ meta: meta });
+				}
+			}
+
+			function onLayoutChange(value) {
+				setLayoutChoice(value);
+				syncLayoutMeta(config.layoutMetaKey, value);
+			}
+
+			function onDirectionChange(value) {
+				setDirectionChoice(value);
+				syncLayoutMeta(config.splitDirectionMetaKey, value);
+			}
+
+			function togglePreview(key) {
+				var next = Object.assign({}, openPreviews);
+				next[key] = !next[key];
+				setOpenPreviews(next);
+			}
+
+			function selectOptions(options) {
+				return (options || []).map(function (option) { return { value: option.key, label: option.label }; });
+			}
 
 			function onBadgeChange(value) {
 				value = limitBadgeText(value);
@@ -287,36 +436,68 @@
 					name: 'wpspg-social-post-graphics',
 					title: config.panelTitle || 'Social Post Graphics'
 				},
-				el(TextControl, {
-					label: config.badgeTextLabel || 'Badge text',
-					help: t('badgeHelp', 'Optional. Leave blank to use the post category.'),
-					maxLength: parseInt(config.maxBadgeLength || 120, 10),
-					onChange: onBadgeChange,
-					value: badgeText
-				}),
-				el('div', { className: 'wpspg-editor-badge-sources' }, Object.keys(config.badgeSources || {}).map(function (sourceKey) {
-					var source = config.badgeSources[sourceKey];
-					return el(CheckboxControl, {
-						checked: !!sources[sourceKey],
-						disabled: !source.value,
-						key: sourceKey,
-						label: source.label,
-						onChange: function (checked) { toggleSource(sourceKey, checked); }
-					});
-				})),
-				el('div', { className: 'wpspg-editor-dimensions' }, el('p', {}, t('dimensionsLabel', 'Graphics to generate')), (config.dimensionOptions || []).map(function (option) {
-					return el(CheckboxControl, {
-						checked: dimensions.indexOf(option.key) !== -1,
-						key: option.key,
-						label: option.label,
-						onChange: function (checked) {
-							var next = checked ? dimensions.concat([option.key]) : dimensions.filter(function (key) { return key !== option.key; });
-							syncDimensions(next.length ? next : dimensions);
+				el(PanelBody, { title: config.layoutLabel || 'Layout', initialOpen: true },
+					el(SelectControl, {
+						label: config.layoutLabel || 'Layout',
+						value: layoutChoice,
+						options: selectOptions(config.layoutOptions),
+						onChange: onLayoutChange
+					}),
+					showDirection ? el(SelectControl, {
+						label: config.panelDirectionLabel || 'Panel direction',
+						value: directionChoice,
+						options: selectOptions(config.splitDirectionOptions),
+						onChange: onDirectionChange
+					}) : null
+				),
+				el(PanelBody, { title: config.badgeTextLabel || 'Badge text', initialOpen: true },
+					el(TextControl, {
+						label: config.badgeTextLabel || 'Badge text',
+						help: t('badgeHelp', 'Optional. Leave blank to use the post category.'),
+						maxLength: parseInt(config.maxBadgeLength || 120, 10),
+						onChange: onBadgeChange,
+						value: badgeText
+					}),
+					el('div', { className: 'wpspg-editor-badge-sources' }, Object.keys(config.badgeSources || {}).map(function (sourceKey) {
+						var source = config.badgeSources[sourceKey];
+						return el(CheckboxControl, {
+							checked: !!sources[sourceKey],
+							disabled: !source.value,
+							key: sourceKey,
+							label: source.label,
+							onChange: function (checked) { toggleSource(sourceKey, checked); }
+						});
+					}))
+				),
+				el(PanelBody, { title: t('dimensionsLabel', 'Graphics to generate'), initialOpen: true },
+					['landscape', 'square', 'portrait'].map(function (group) {
+						var groupOptions = (config.dimensionOptions || []).filter(function (option) { return option.group === group; });
+						if (!groupOptions.length) {
+							return null;
 						}
-					});
-				})),
+						return el('div', { className: 'wpspg-editor-dimensions wpspg-editor-dimension-group', key: group },
+							el('p', { className: 'wpspg-editor-section-title' }, group === 'landscape' ? t('landscapeText', 'Landscape') : (group === 'square' ? t('squareText', 'Square') : t('portraitText', 'Portrait'))),
+							groupOptions.map(function (option) {
+								return el('div', { className: 'wpspg-editor-dimension-row', key: option.key },
+									el('div', { className: 'wpspg-editor-dimension-line' },
+										el(CheckboxControl, {
+											checked: dimensions.indexOf(option.key) !== -1,
+											label: option.label,
+											onChange: function (checked) {
+												var next = checked ? dimensions.concat([option.key]) : dimensions.filter(function (key) { return key !== option.key; });
+												syncDimensions(next.length ? next : dimensions);
+											}
+										}),
+										el(Button, { variant: 'link', className: 'wpspg-dimension-preview-toggle', onClick: function () { togglePreview(option.key); } }, openPreviews[option.key] ? (config.closePreviewText || 'Close preview') : (config.previewText || 'Preview'))
+									),
+									openPreviews[option.key] ? el(DimensionPreview, { option: option, state: previewState }) : null
+								);
+							})
+						);
+					})
+				),
+				el(PanelBody, { title: t('carouselTitle', 'Carousel slides'), initialOpen: false },
 				el('div', { className: 'wpspg-editor-carousel' },
-					el('p', { className: 'wpspg-editor-section-title' }, t('carouselTitle', 'Carousel slides')),
 					el('p', { className: 'wpspg-editor-help' }, t('carouselHelp', 'Add optional extra graphics. Text accepts Markdown; choose or upload a background image for each slide, or leave blank to reuse the featured image.')),
 					carouselSlides.map(function (slide, index) {
 						var slideImage = getCarouselSlideImage(slide);
@@ -347,7 +528,7 @@
 						);
 					}),
 					el(Button, { icon: 'plus', variant: 'secondary', onClick: addCarouselSlide }, t('addSlideText', 'Add carousel graphic'))
-				),
+				)),
 				el('div', { className: 'wpspg-editor-sidebar-actions' },
 					el(Button, {
 						className: 'wpspg-editor-generate-button',
@@ -399,8 +580,95 @@
 		return true;
 	}
 
+	function initClassicLayoutControls() {
+		var layoutField = document.querySelector('#wpspg_layout');
+		var directionField = document.querySelector('#wpspg_split_direction_post');
+		var badgeField = document.querySelector('#wpspg_category_badge_text');
+		var titleField = document.querySelector('#title');
+		var open = {};
+
+		if (!layoutField || !directionField) {
+			return;
+		}
+
+		function currentState() {
+			var data = config.previewData || {};
+			return {
+				layout: layoutField.value,
+				direction: directionField.value,
+				badge: (badgeField && badgeField.value) || data.badge || '',
+				title: (titleField && titleField.value) || data.title || '',
+				imageUrl: data.imageUrl || ''
+			};
+		}
+
+		function refresh() {
+			layoutState.layout = layoutField.value;
+			layoutState.direction = directionField.value;
+			directionField.closest('.wpspg-split-direction-field').style.display = effectiveLayout(layoutField.value) === 'split_panel' ? '' : 'none';
+			Object.keys(open).forEach(function (key) {
+				if (open[key]) {
+					drawPostPreview(open[key].canvas, open[key].option, currentState());
+				}
+			});
+			updateGenerateButtonUrls(badgeField ? badgeField.value : '');
+		}
+
+		layoutField.addEventListener('change', refresh);
+		directionField.addEventListener('change', refresh);
+		if (badgeField) {
+			badgeField.addEventListener('input', refresh);
+		}
+		if (titleField) {
+			titleField.addEventListener('input', refresh);
+		}
+
+		document.querySelectorAll('.wpspg-dimension-options input[name="wpspg_dimensions[]"]').forEach(function (checkbox) {
+			var option = (config.dimensionOptions || []).filter(function (item) { return item.key === checkbox.value; })[0];
+			var link;
+			var box;
+
+			if (!option) {
+				return;
+			}
+
+			link = document.createElement('a');
+			link.href = '#';
+			link.className = 'wpspg-dimension-preview-toggle';
+			link.textContent = config.previewText || 'Preview';
+			box = document.createElement('div');
+			box.className = 'wpspg-dimension-preview';
+			box.style.display = 'none';
+			checkbox.parentNode.appendChild(document.createTextNode(' '));
+			checkbox.parentNode.appendChild(link);
+			checkbox.parentNode.parentNode.insertBefore(box, checkbox.parentNode.nextSibling);
+
+			link.addEventListener('click', function (event) {
+				var canvas;
+				event.preventDefault();
+				if (open[option.key]) {
+					open[option.key] = null;
+					box.style.display = 'none';
+					box.innerHTML = '';
+					link.textContent = config.previewText || 'Preview';
+					return;
+				}
+				canvas = document.createElement('canvas');
+				canvas.className = 'wpspg-dimension-preview-canvas';
+				box.appendChild(canvas);
+				box.style.display = '';
+				open[option.key] = { canvas: canvas, option: option };
+				link.textContent = config.closePreviewText || 'Close preview';
+				drawPostPreview(canvas, option, currentState());
+			});
+		});
+
+		refresh();
+	}
+
 	function initEditorControls() {
 		bindExistingBadgeField();
+		initClassicLayoutControls();
 
 		if (!config.generateUrl) {
 			return;
@@ -743,84 +1011,67 @@
 			logoImage.src = logoUrl;
 		}
 
+		function createSampleImage() {
+			var sample = window.document.createElement('canvas');
+			var sctx;
+			var sky;
+			sample.width = 900;
+			sample.height = 600;
+			sctx = sample.getContext('2d');
+			sky = sctx.createLinearGradient(0, 0, 0, 600);
+			sky.addColorStop(0, '#5aa9e6');
+			sky.addColorStop(0.7, '#ffd9a0');
+			sctx.fillStyle = sky;
+			sctx.fillRect(0, 0, 900, 600);
+			sctx.fillStyle = '#fff6d6';
+			sctx.beginPath();
+			sctx.arc(700, 160, 55, 0, Math.PI * 2);
+			sctx.fill();
+			sctx.fillStyle = '#4b6a88';
+			sctx.beginPath();
+			sctx.moveTo(0, 450);
+			sctx.lineTo(180, 250);
+			sctx.lineTo(320, 390);
+			sctx.lineTo(480, 190);
+			sctx.lineTo(680, 420);
+			sctx.lineTo(780, 330);
+			sctx.lineTo(900, 450);
+			sctx.lineTo(900, 600);
+			sctx.lineTo(0, 600);
+			sctx.fill();
+			sctx.fillStyle = '#1f4e5f';
+			sctx.fillRect(0, 500, 900, 100);
+			return sample;
+		}
+
+		var sampleImage = createSampleImage();
+		var settingKeys = ['border_padding', 'border_thickness', 'border_radius', 'border_line_type', 'text_color', 'accent_color', 'panel_color', 'overlay_color', 'overlay_opacity', 'gradient_direction', 'badge_background_color', 'badge_background_opacity', 'badge_background_radius', 'badge_font_size', 'url_font_size', 'title_font_size', 'title_vertical_alignment', 'split_direction', 'image_display_mode'];
+
 		function drawPreview() {
 			var selected = dimensionSelect.options[dimensionSelect.selectedIndex];
-			var width = parseInt(selected.getAttribute('data-width') || '1200', 10);
-			var height = parseInt(selected.getAttribute('data-height') || '630', 10);
-			var padding = getNumber('border_padding', 20);
-			var borderThickness = getNumber('border_thickness', 2);
-			var borderRadius = getNumber('border_radius', 15);
-			var frameLeft = padding;
-			var frameTop = padding;
-			var frameWidth = width - (padding * 2);
-			var frameHeight = height - (padding * 2);
-			var contentPadding = Math.max(24, Math.round(Math.min(width, height) * 0.035));
-			var contentLeft = frameLeft + contentPadding;
-			var contentRight = frameLeft + frameWidth - contentPadding;
-			var textColor = normalizeHex(getFieldValue('text_color', '#ffffff'), '#ffffff');
-			var accentColor = normalizeHex(getFieldValue('accent_color', '#ffffff'), '#ffffff');
-			var overlayColor = normalizeHex(getFieldValue('overlay_color', '#000000'), '#000000');
-			var sampleTitle = 'Sample post title for social graphics';
-			var sampleBadge = 'CATEGORY · JULY 9, 2026';
-			var urlText = String(getFieldValue('custom_site_url_text', '') || 'example.com');
-			var titleSize = getNumber('title_font_size', 0) || Math.max(24, Math.round(width * 0.056));
-			var badgeSize = getNumber('badge_font_size', 0) || Math.max(14, Math.round(width * 0.018));
-			var urlSize = getNumber('url_font_size', 0) || Math.max(14, Math.round(width * 0.018));
-			var gradient;
-			var logoHeight;
-			var logoWidth;
-			var lines;
-			var y;
-
-			canvas.width = width;
-			canvas.height = height;
-			ctx.clearRect(0, 0, width, height);
-
-			gradient = ctx.createLinearGradient(0, 0, width, height);
-			gradient.addColorStop(0, '#55708f');
-			gradient.addColorStop(0.5, '#32475f');
-			gradient.addColorStop(1, '#182330');
-			ctx.fillStyle = gradient;
-			ctx.fillRect(0, 0, width, height);
-
-			ctx.fillStyle = rgba(overlayColor, getNumber('overlay_opacity', 100));
-			ctx.fillRect(0, 0, width, height);
-
-			ctx.strokeStyle = accentColor;
-			ctx.lineWidth = Math.max(1, borderThickness);
-			ctx.setLineDash(getFieldValue('border_line_type', 'solid') === 'dashed' ? [30, 18] : (getFieldValue('border_line_type', 'solid') === 'dotted' ? [3, 15] : []));
-			drawRoundedRect(frameLeft, frameTop, frameWidth, frameHeight, borderRadius);
-			ctx.stroke();
-			ctx.setLineDash([]);
-
-			ctx.font = '700 ' + badgeSize + 'px sans-serif';
-			ctx.textBaseline = 'alphabetic';
-			var badgeWidth = Math.min(contentRight - contentLeft, ctx.measureText(sampleBadge).width + 28);
-			var badgeHeight = badgeSize + 18;
-			ctx.fillStyle = rgba(normalizeHex(getFieldValue('badge_background_color', '#000000'), '#000000'), getNumber('badge_background_opacity', 61));
-			drawRoundedRect(contentLeft, frameTop + contentPadding, badgeWidth, badgeHeight, getNumber('badge_background_radius', 0));
-			ctx.fill();
-			ctx.fillStyle = textColor;
-			ctx.fillText(sampleBadge, contentLeft + 14, frameTop + contentPadding + badgeSize + 9);
-
-			ctx.font = '700 ' + titleSize + 'px sans-serif';
-			lines = wrapCanvasText(sampleTitle, contentRight - contentLeft).slice(0, 3);
-			y = frameTop + frameHeight - contentPadding - Math.max(logoReady ? Math.round(height * 0.055) : 0, urlSize) - 34 - (lines.length * titleSize * 1.18);
-			ctx.fillStyle = textColor;
-			lines.forEach(function (line) {
-				y += titleSize * 1.18;
-				ctx.fillText(line, contentLeft, y);
+			var settings = {};
+			settingKeys.forEach(function (key) {
+				settings[key] = getFieldValue(key, '');
 			});
+			settings.typographic_texture = !!getFieldValue('typographic_texture', false);
+			settings.typographic_thumbnail = !!getFieldValue('typographic_thumbnail', false);
 
-			ctx.font = '600 ' + urlSize + 'px sans-serif';
-			ctx.fillStyle = textColor;
-			ctx.fillText(urlText, contentRight - ctx.measureText(urlText).width, frameTop + frameHeight - contentPadding);
-
-			if (logoReady) {
-				logoHeight = Math.max(28, Math.round(height * 0.055));
-				logoWidth = Math.round(logoImage.width * (logoHeight / Math.max(1, logoImage.height)));
-				ctx.drawImage(logoImage, contentLeft, frameTop + frameHeight - contentPadding - logoHeight, logoWidth, logoHeight);
-			}
+			window.WPSPGPreview.render(canvas, {
+				width: parseInt(selected.getAttribute('data-width') || '1200', 10),
+				height: parseInt(selected.getAttribute('data-height') || '630', 10),
+				safe: {
+					top: parseInt(selected.getAttribute('data-safe-top') || '0', 10),
+					right: parseInt(selected.getAttribute('data-safe-right') || '0', 10),
+					bottom: parseInt(selected.getAttribute('data-safe-bottom') || '0', 10),
+					left: parseInt(selected.getAttribute('data-safe-left') || '0', 10)
+				},
+				image: sampleImage,
+				logo: logoReady ? logoImage : null,
+				title: t('previewTitle', 'Sample post title for social graphics'),
+				badge: 'CATEGORY · JULY 9, 2026',
+				urlText: String(getFieldValue('custom_site_url_text', '') || 'example.com'),
+				settings: settings
+			});
 		}
 
 		settingsWrap.querySelectorAll('input, select').forEach(function (field) {
@@ -838,6 +1089,88 @@
 		drawPreview();
 	}
 
+
+	function initSettingsTabs() {
+		var wrap = document.querySelector('.wpspg-settings-main');
+		var layoutSelect = document.querySelector('#wpspg_image_display_mode');
+		var nav;
+		var groups = {};
+		var order = [];
+		var labels = (config.tabLabels || {});
+		var current = 'general';
+		var rows;
+
+		if (!wrap) {
+			return;
+		}
+
+		// Group general cards and design rows by their tab.
+		wrap.querySelectorAll('.wpspg-settings-card[data-wpspg-tab]').forEach(function (card) {
+			(groups.general = groups.general || []).push(card);
+		});
+		wrap.querySelectorAll('.wpspg-design-settings-table > tbody > tr, .wpspg-design-settings-table > tr').forEach(function (row) {
+			if (row.classList.contains('wpspg-settings-section-row')) {
+				current = row.getAttribute('data-wpspg-tab') || 'layout';
+			}
+			row.setAttribute('data-wpspg-row-tab', current === 'general' ? 'layout' : current);
+			(groups[row.getAttribute('data-wpspg-row-tab')] = groups[row.getAttribute('data-wpspg-row-tab')] || []).push(row);
+		});
+
+		order = ['general', 'layout', 'colors', 'badges', 'typography', 'frame'].filter(function (key) { return groups[key]; });
+		nav = document.createElement('h2');
+		nav.className = 'nav-tab-wrapper wpspg-tabs';
+		order.forEach(function (key) {
+			var link = document.createElement('a');
+			link.href = '#wpspg-' + key;
+			link.className = 'nav-tab';
+			link.setAttribute('data-wpspg-tab-link', key);
+			link.textContent = labels[key] || key;
+			nav.appendChild(link);
+		});
+		wrap.insertBefore(nav, wrap.firstChild);
+
+		function showTab(key) {
+			var designCard = wrap.querySelector('.wpspg-design-card');
+			order.forEach(function (name) {
+				groups[name].forEach(function (node) {
+					node.style.display = name === key ? '' : 'none';
+				});
+			});
+			if (designCard) {
+				designCard.style.display = key === 'general' ? 'none' : '';
+			}
+			nav.querySelectorAll('.nav-tab').forEach(function (link) {
+				link.classList.toggle('nav-tab-active', link.getAttribute('data-wpspg-tab-link') === key);
+			});
+			applyLayoutVisibility();
+			try { window.sessionStorage.setItem('wpspgTab', key); } catch (error) { /* ignore */ }
+		}
+
+		function applyLayoutVisibility() {
+			var layout = layoutSelect ? layoutSelect.value : '';
+			wrap.querySelectorAll('.wpspg-layout-option').forEach(function (row) {
+				var allowed = (row.getAttribute('data-wpspg-layouts') || '').split(' ');
+				var tabKey = row.getAttribute('data-wpspg-row-tab');
+				var tabVisible = row.parentNode && nav.querySelector('.nav-tab-active') && nav.querySelector('.nav-tab-active').getAttribute('data-wpspg-tab-link') === tabKey;
+				row.style.display = tabVisible && allowed.indexOf(layout) !== -1 ? '' : 'none';
+			});
+		}
+
+		nav.addEventListener('click', function (event) {
+			var link = event.target.closest('[data-wpspg-tab-link]');
+			if (link) {
+				event.preventDefault();
+				showTab(link.getAttribute('data-wpspg-tab-link'));
+			}
+		});
+		if (layoutSelect) {
+			layoutSelect.addEventListener('change', applyLayoutVisibility);
+		}
+
+		var start = 'general';
+		try { start = window.sessionStorage.getItem('wpspgTab') || 'general'; } catch (error) { /* ignore */ }
+		showTab(order.indexOf(start) !== -1 ? start : 'general');
+	}
 
 	function initColorPickers() {
 		var $ = window.jQuery;
@@ -865,6 +1198,7 @@
 	function initAdminControls() {
 		initColorPickers();
 		initLogoSelector();
+		initSettingsTabs();
 		initLivePreview();
 		initEditorControls();
 	}

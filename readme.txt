@@ -4,7 +4,7 @@ Tags: social media, images, open graph, posts, sharing
 Requires at least: 6.0
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 1.5.4
+Stable tag: 1.6.0
 License: GPL-3.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -47,6 +47,14 @@ The plugin can generate Open Graph/Facebook/LinkedIn landscape, X/Twitter landsc
 The generator uses a configured custom font path when provided, otherwise it attempts to locate a font in the active theme before falling back to a server font.
 
 == Changelog ==
+
+= 1.6.0 =
+* New layout "Image + title panel": the whole article image in one part of the frame and a solid-colour title panel in the other, side by side or stacked (automatic by default).
+* New layout "Typographic": solid colour background with the article image only as a faint blurred texture and a small round thumbnail.
+* Choose the layout (and panel direction) per post in the editor; posts without a choice use the default from the settings. The existing cover and blurred layouts are unchanged.
+* Settings page reorganised into tabs with a live preview that stays beside the settings; options that only apply to some layouts show only for those layouts.
+* Editor panel reorganised into sections, with dimensions grouped by orientation and a Preview link per dimension that shows the graphic for that post (its image, title, badge text and layout).
+* Greek translations for the new options.
 
 = 1.5.4 =
 * Fix: category and tag names with ampersands or quotes no longer show as "&amp;" in the badge text.

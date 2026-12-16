@@ -3004,14 +3004,14 @@ final class Plugin {
 	}
 
 	/**
-	 * Get a readable post category/date label.
+	 * Get the badge label exactly as typed (no case conversion).
 	 *
 	 * @param WP_Post $post Source post.
 	 */
 	private function get_post_meta_label( WP_Post $post ): string {
 		$label = $this->get_category_badge_override( $post->ID );
 
-		return strtoupper( $this->decode_text_for_image( $label ) );
+		return $this->decode_text_for_image( $label );
 	}
 
 	/**

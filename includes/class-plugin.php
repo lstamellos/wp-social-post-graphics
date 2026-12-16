@@ -1717,17 +1717,20 @@ final class Plugin {
 		$title          = $this->decode_text_for_image( trim( get_the_title( $post ) ) );
 		$title          = '' === $title ? esc_html__( 'Untitled', 'wp-social-post-graphics' ) : $title;
 		$title_size     = absint( $settings['title_font_size'] ) ?: max( 24, (int) round( $width * 0.056 ) );
+		// Preferred lower bound, and a smaller hard floor used before any text is cut off.
 		$min_title_size = max( 18, (int) round( min( $width, $height ) * 0.035 ) );
 		$min_title_size = min( $min_title_size, $title_size );
+		$floor_title_size = min( $min_title_size, max( 14, (int) round( min( $width, $height ) * 0.022 ) ) );
 		$lines          = array();
 		$line_height    = 0;
 
-		while ( $title_size >= $min_title_size ) {
+		// Shrink until the whole title fits; only truncate (with an ellipsis) when even the floor size is too big.
+		while ( $title_size >= $floor_title_size ) {
 			$line_gap    = max( 6, (int) round( $title_size * 0.22 ) );
 			$lines       = $this->wrap_text( $title, $font_path, $title_size, $content_width );
 			$line_height = $this->get_text_height( $font_path, $title_size ) + $line_gap;
 
-			if ( count( $lines ) * $line_height <= $title_area_height || $title_size === $min_title_size ) {
+			if ( count( $lines ) * $line_height <= $title_area_height || $title_size - 2 < $floor_title_size ) {
 				break;
 			}
 

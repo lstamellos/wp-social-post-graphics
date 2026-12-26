@@ -70,6 +70,11 @@ final class Plugin {
 	private const MAX_SOURCE_IMAGE_BYTES = 25 * 1024 * 1024;
 
 	/**
+	 * Smallest font size text is shrunk to before anything is cut off.
+	 */
+	private const MIN_FIT_FONT_SIZE = 10;
+
+	/**
 	 * Available social media dimensions.
 	 */
 	private const DIMENSIONS = array(
@@ -130,6 +135,13 @@ final class Plugin {
 	 * @var array<string, resource|\GdImage>
 	 */
 	private $blur_cache = array();
+
+	/**
+	 * Text fitting problems found while composing the current graphic.
+	 *
+	 * @var array<string, bool> Keys are 'small' or 'cut'.
+	 */
+	private $fit_problems = array();
 
 	/**
 	 * Get the singleton instance.
@@ -1450,8 +1462,9 @@ final class Plugin {
 	 */
 	public function generate_graphics_for_post( int $post_id, bool $replace_files = true ): array {
 		$result = array(
-			'count'  => 0,
-			'errors' => array(),
+			'count'    => 0,
+			'errors'   => array(),
+			'warnings' => array(),
 		);
 
 		if ( function_exists( 'wp_raise_memory_limit' ) ) {
@@ -1535,7 +1548,8 @@ final class Plugin {
 				$filename      = sanitize_file_name( 'wpspg-' . $post_id . '-' . $generated_key . '-' . $dimension['width'] . 'x' . $dimension['height'] . '.jpg' );
 				$file_path     = trailingslashit( $directory ) . $filename;
 
-				$image = $this->compose_social_image( $item['image'], $post, $dimension, $settings, $logo, $item['text'], $item['badge'] ?? '' );
+				$this->fit_problems = array();
+				$image              = $this->compose_social_image( $item['image'], $post, $dimension, $settings, $logo, $item['text'], $item['badge'] ?? '' );
 				if ( ! $image ) {
 					$result['errors'][] = sprintf(
 						/* translators: %s: dimension label */
@@ -1556,6 +1570,17 @@ final class Plugin {
 				}
 
 				imagedestroy( $image );
+				$graphic_label = '' === $item['label'] ? $dimension['label'] : $dimension['label'] . ', ' . $item['label'];
+				foreach ( array_keys( $this->fit_problems ) as $problem ) {
+					$result['warnings'][] = sprintf(
+						'cut' === $problem
+							/* translators: %s: graphic label */
+							? esc_html__( '%s: the text does not fit even at the smallest size and was cut. Please shorten it.', 'wp-social-post-graphics' )
+							/* translators: %s: graphic label */
+							: esc_html__( '%s: the text had to be made very small to fit. Consider shortening it.', 'wp-social-post-graphics' ),
+						$graphic_label
+					);
+				}
 				$attachment_id = $this->create_or_update_attachment( $post_id, $generated_key, $file_path, $filename, $replace_files );
 
 				if ( $attachment_id ) {
@@ -1682,7 +1707,9 @@ final class Plugin {
 		$meta_top            = $text_top + $inner_padding;
 		$meta_size           = absint( $settings['badge_font_size'] ) ?: max( 14, (int) round( $width * 0.018 ) );
 		$meta_source         = '' !== trim( $custom_badge ) ? $custom_badge : $this->get_post_meta_label( $post );
-		$meta_text           = $this->fit_text_to_width( $this->decode_text_for_image( $meta_source ), $badge_font_path, $meta_size, $content_width - 28 );
+		$meta_text           = $this->decode_text_for_image( $meta_source );
+		$meta_size           = $this->shrink_to_width( $meta_text, $badge_font_path, $meta_size, $content_width - 28 );
+		$meta_text           = $this->fit_text_to_width( $meta_text, $badge_font_path, $meta_size, $content_width - 28 );
 		$meta_box            = $this->measure_text_box( $meta_text, $badge_font_path, $meta_size );
 		$meta_width          = min( $content_width, $meta_box['width'] + 28 );
 		$meta_height         = $meta_box['height'] + 16;
@@ -1717,25 +1744,27 @@ final class Plugin {
 		$title          = $this->decode_text_for_image( trim( get_the_title( $post ) ) );
 		$title          = '' === $title ? esc_html__( 'Untitled', 'wp-social-post-graphics' ) : $title;
 		$title_size     = absint( $settings['title_font_size'] ) ?: max( 24, (int) round( $width * 0.056 ) );
-		// Preferred lower bound, and a smaller hard floor used before any text is cut off.
-		$min_title_size = max( 18, (int) round( min( $width, $height ) * 0.035 ) );
-		$min_title_size = min( $min_title_size, $title_size );
-		$floor_title_size = min( $min_title_size, max( 14, (int) round( min( $width, $height ) * 0.022 ) ) );
+		$readable_size  = min( $title_size, max( 14, (int) round( min( $width, $height ) * 0.022 ) ) );
+		$smallest_size  = min( $title_size, self::MIN_FIT_FONT_SIZE );
 		$lines          = array();
 		$line_height    = 0;
+		$fits           = false;
 
-		// Shrink until the whole title fits; only truncate (with an ellipsis) when even the floor size is too big.
-		while ( $title_size >= $floor_title_size ) {
-			$line_gap    = max( 6, (int) round( $title_size * 0.22 ) );
+		// Shrink until every word and the whole title fit; text is only cut if the smallest size is still too big.
+		while ( true ) {
+			$line_gap    = max( 4, (int) round( $title_size * 0.22 ) );
 			$lines       = $this->wrap_text( $title, $font_path, $title_size, $content_width );
 			$line_height = $this->get_text_height( $font_path, $title_size ) + $line_gap;
+			$fits        = count( $lines ) * $line_height <= $title_area_height && ! $this->has_overflowing_word( $title, $font_path, $title_size, $content_width );
 
-			if ( count( $lines ) * $line_height <= $title_area_height || $title_size - 2 < $floor_title_size ) {
+			if ( $fits || $title_size <= $smallest_size ) {
 				break;
 			}
 
-			$title_size -= 2;
+			$title_size = max( $smallest_size, $title_size - 2 );
 		}
+
+		$this->record_fit_problem( $fits, $title_size, $readable_size );
 
 		$max_title_lines  = max( 1, (int) floor( $title_area_height / max( 1, $line_height ) ) );
 		$title_was_clipped = count( $lines ) > $max_title_lines;
@@ -2495,6 +2524,7 @@ final class Plugin {
 			$url = rtrim( (string) $url, '/' );
 			$url = '' === $url ? wp_parse_url( home_url( '/' ), PHP_URL_HOST ) : $url;
 		}
+		$font_size        = $this->shrink_to_width( (string) $url, $font_path, $font_size, $content_width );
 		$url              = $this->fit_text_to_width( (string) $url, $font_path, $font_size, $content_width );
 		$url_width        = $this->measure_text_box( $url, $font_path, $font_size )['width'];
 		$url_x            = max( $content_left, $content_right - $url_width );
@@ -2926,7 +2956,7 @@ final class Plugin {
 			self::NOTICE_PREFIX . $user_id,
 			array(
 				'count'  => absint( $result['count'] ?? 0 ),
-				'errors' => array_map( 'sanitize_text_field', $result['errors'] ?? array() ),
+				'errors' => array_map( 'sanitize_text_field', array_merge( $result['errors'] ?? array(), $result['warnings'] ?? array() ) ),
 				'url'    => $this->get_media_library_url( $post_id ),
 			),
 			60
@@ -3186,6 +3216,44 @@ final class Plugin {
 		}
 
 		return $lines;
+	}
+
+	/**
+	 * Whether any single word is wider than the available width.
+	 */
+	private function has_overflowing_word( string $text, string $font_path, int $font_size, int $max_width ): bool {
+		foreach ( preg_split( '/\s+/', trim( $text ) ) ?: array() as $word ) {
+			if ( '' !== $word && $this->measure_text_box( $word, $font_path, $font_size )['width'] > $max_width ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * Reduce the font size until a single line of text fits the available width.
+	 */
+	private function shrink_to_width( string $text, string $font_path, int $font_size, int $max_width ): int {
+		$readable = min( $font_size, 14 );
+		while ( $font_size > self::MIN_FIT_FONT_SIZE && $this->measure_text_box( trim( $text ), $font_path, $font_size )['width'] > $max_width ) {
+			--$font_size;
+		}
+
+		$this->record_fit_problem( $this->measure_text_box( trim( $text ), $font_path, $font_size )['width'] <= $max_width, $font_size, $readable );
+
+		return $font_size;
+	}
+
+	/**
+	 * Remember that the current graphic has text that was cut or is very small.
+	 */
+	private function record_fit_problem( bool $fits, int $font_size, int $readable_size ): void {
+		if ( ! $fits ) {
+			$this->fit_problems['cut'] = true;
+		} elseif ( $font_size < $readable_size ) {
+			$this->fit_problems['small'] = true;
+		}
 	}
 
 	/**
@@ -3924,36 +3992,38 @@ final class Plugin {
 		$body_font    = $this->get_font_path( 'carousel_text_font_path' );
 		$heading_size = absint( $settings['carousel_heading_font_size'] ) ?: max( 24, (int) round( imagesx( $image ) * 0.052 ) );
 		$body_size    = absint( $settings['carousel_text_font_size'] ) ?: max( 18, (int) round( imagesx( $image ) * 0.032 ) );
-		$bottom       = $y + $max_height;
+		$readable     = min( $body_size, max( 14, (int) round( min( imagesx( $image ), imagesy( $image ) ) * 0.022 ) ) );
+		$smallest     = min( $body_size, self::MIN_FIT_FONT_SIZE );
+		$size         = $body_size;
+
+		// Shrink headings and body together until the whole slide text fits.
+		while ( true ) {
+			$heading = max( $smallest, (int) round( $heading_size * ( $size / $body_size ) ) );
+			$layout  = $this->layout_markup_text( $text, $heading_font, $heading, $body_font, $size, $max_width );
+			$fits    = $layout['words_fit'] && $layout['height'] <= $max_height;
+
+			if ( $fits || $size <= $smallest ) {
+				break;
+			}
+
+			--$size;
+		}
+
+		$this->record_fit_problem( $fits, $size, $readable );
+
 		$entries      = array();
 		$total_height = 0;
-
-		foreach ( preg_split( "/\r\n|\n|\r/", $text ) ?: array() as $raw_line ) {
-			$stripped = wp_strip_all_tags( $raw_line );
-			$line     = trim( $stripped );
-			if ( '' === $line ) {
-				$blank_height = max( 8, (int) round( $body_size * 0.45 ) );
-				$entries[]    = array( 'text' => '', 'height' => $blank_height );
-				$total_height += $blank_height;
-				continue;
-			}
-
-			$is_heading = (bool) preg_match( '/^#{1,6}\s+(.+)$/', $line, $matches );
-			$is_list    = (bool) preg_match( '/^([-*+]|\d+[.)])\s+(.+)$/', $line, $list_matches );
-			$draw_text  = $is_heading ? $matches[1] : ( $is_list ? '• ' . $list_matches[2] : $line );
-			$draw_text  = $this->decode_text_for_image( $this->markdown_to_plain_text( $draw_text ) );
-			$font       = $is_heading ? $heading_font : $body_font;
-			$size       = $is_heading ? $heading_size : $body_size;
-			$line_gap   = max( 5, (int) round( $size * ( $is_heading ? 0.26 : 0.34 ) ) );
-			$line_height = $this->get_text_height( $font, $size ) + $line_gap;
-
-			foreach ( $this->wrap_text( $draw_text, $font, $size, $max_width ) as $wrapped_line ) {
-				if ( $total_height + $line_height > $max_height ) {
-					break 2;
+		foreach ( $layout['entries'] as $entry ) {
+			if ( $total_height + $entry['height'] > $max_height ) {
+				// Only reachable when the text is too long even at the smallest size.
+				$last = count( $entries ) - 1;
+				if ( $last >= 0 && '' !== $entries[ $last ]['text'] ) {
+					$entries[ $last ]['text'] = $this->fit_text_to_width( $entries[ $last ]['text'] . '…', $entries[ $last ]['font'], $entries[ $last ]['size'], $max_width );
 				}
-				$entries[] = array( 'text' => $wrapped_line, 'font' => $font, 'size' => $size, 'height' => $line_height );
-				$total_height += $line_height;
+				break;
 			}
+			$entries[]     = $entry;
+			$total_height += $entry['height'];
 		}
 
 		$cursor_y     = $this->get_aligned_block_y( $y, $max_height, $total_height, $settings['carousel_vertical_alignment'] ?? 'bottom' );
@@ -3967,10 +4037,45 @@ final class Plugin {
 				$this->draw_text( $image, $entry['text'], $x, $baseline, $entry['size'], $color, $entry['font'] );
 			}
 			$cursor_y += $entry['height'];
-			if ( $cursor_y > $bottom ) {
-				return;
+		}
+	}
+
+	/**
+	 * Wrap slide text at the given sizes and measure the resulting block.
+	 *
+	 * @return array{entries:array<int,array<string,mixed>>,height:int,words_fit:bool}
+	 */
+	private function layout_markup_text( string $text, string $heading_font, int $heading_size, string $body_font, int $body_size, int $max_width ): array {
+		$entries   = array();
+		$height    = 0;
+		$words_fit = true;
+
+		foreach ( preg_split( "/\r\n|\n|\r/", $text ) ?: array() as $raw_line ) {
+			$line = trim( wp_strip_all_tags( $raw_line ) );
+			if ( '' === $line ) {
+				$blank_height = max( 4, (int) round( $body_size * 0.45 ) );
+				$entries[]    = array( 'text' => '', 'height' => $blank_height );
+				$height      += $blank_height;
+				continue;
+			}
+
+			$is_heading  = (bool) preg_match( '/^#{1,6}\s+(.+)$/', $line, $matches );
+			$is_list     = (bool) preg_match( '/^([-*+]|\d+[.)])\s+(.+)$/', $line, $list_matches );
+			$draw_text   = $is_heading ? $matches[1] : ( $is_list ? '• ' . $list_matches[2] : $line );
+			$draw_text   = $this->decode_text_for_image( $this->markdown_to_plain_text( $draw_text ) );
+			$font        = $is_heading ? $heading_font : $body_font;
+			$size        = $is_heading ? $heading_size : $body_size;
+			$line_gap    = max( 3, (int) round( $size * ( $is_heading ? 0.26 : 0.34 ) ) );
+			$line_height = $this->get_text_height( $font, $size ) + $line_gap;
+			$words_fit   = $words_fit && ! $this->has_overflowing_word( $draw_text, $font, $size, $max_width );
+
+			foreach ( $this->wrap_text( $draw_text, $font, $size, $max_width ) as $wrapped_line ) {
+				$entries[] = array( 'text' => $wrapped_line, 'font' => $font, 'size' => $size, 'height' => $line_height );
+				$height   += $line_height;
 			}
 		}
+
+		return array( 'entries' => $entries, 'height' => $height, 'words_fit' => $words_fit );
 	}
 
 	/**

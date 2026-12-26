@@ -240,7 +240,6 @@
 		var badgeSize = num(s.badge_font_size, 0) || Math.max(14, Math.round(W * 0.018));
 		var urlSize = num(s.url_font_size, 0) || Math.max(14, Math.round(W * 0.018));
 		var titleSize = num(s.title_font_size, 0) || Math.max(24, Math.round(W * 0.056));
-		var minTitle = Math.min(titleSize, Math.max(18, Math.round(Math.min(W, H) * 0.035)));
 		var badgeTop = textTop + inner;
 		var badgeH = badgeSize + 18;
 		var footerH = Math.max(o.logo ? Math.max(28, Math.round(H * 0.055)) : 0, urlSize) + Math.max(18, Math.round(H * 0.012));
@@ -265,11 +264,14 @@
 		}
 
 		ctx.font = '700 ' + titleSize + 'px sans-serif';
-		for (; ; titleSize -= 2) {
+		for (; ; titleSize = Math.max(10, titleSize - 2)) {
 			ctx.font = '700 ' + titleSize + 'px sans-serif';
 			lines = wrap(ctx, o.title, contentWidth);
 			lineH = titleSize * 1.22;
-			if (lines.length * lineH <= areaH || titleSize <= minTitle) {
+			var wordsFit = String(o.title || '').split(/\s+/).every(function (word) {
+				return ctx.measureText(word).width <= contentWidth;
+			});
+			if ((lines.length * lineH <= areaH && wordsFit) || titleSize <= 10) {
 				break;
 			}
 		}

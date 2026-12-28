@@ -475,3 +475,12 @@ msgstr ""
 
 msgid "%1$s and %2$s"
 msgstr ""
+
+msgid "Whole image + white card (new site design)"
+msgstr ""
+
+msgid "Card accent color"
+msgstr ""
+
+msgid "Badge and play button color in the white card layout."
+msgstr ""

@@ -431,6 +431,13 @@ final class Plugin {
 							</select>
 						</td>
 					</tr>
+					<tr class="wpspg-layout-option" data-wpspg-layouts="photo_card">
+						<th scope="row"><label for="wpspg_card_accent_color"><?php esc_html_e( 'Card accent color', 'wp-social-post-graphics' ); ?></label></th>
+						<td>
+							<input type="text" id="wpspg_card_accent_color" data-wpspg-color-picker="1" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[card_accent_color]" value="<?php echo esc_attr( $settings['card_accent_color'] ); ?>" class="regular-text" />
+							<p class="description"><?php esc_html_e( 'Badge and play button color in the white card layout.', 'wp-social-post-graphics' ); ?></p>
+						</td>
+					</tr>
 					<tr class="wpspg-layout-option" data-wpspg-layouts="split_panel typographic">
 						<th scope="row"><label for="wpspg_panel_color"><?php esc_html_e( 'Panel color', 'wp-social-post-graphics' ); ?></label></th>
 						<td>
@@ -744,7 +751,7 @@ final class Plugin {
 			$input['overlay_color'] = $input['gradient_color'];
 		}
 
-		foreach ( array( 'panel_color', 'text_color', 'carousel_text_color', 'accent_color', 'overlay_color', 'badge_background_color', 'badge_outline_color', 'url_background_color', 'frame_outline_color', 'frame_shadow_color', 'badge_shadow_color', 'title_shadow_color', 'carousel_shadow_color' ) as $color_key ) {
+		foreach ( array( 'card_accent_color', 'panel_color', 'text_color', 'carousel_text_color', 'accent_color', 'overlay_color', 'badge_background_color', 'badge_outline_color', 'url_background_color', 'frame_outline_color', 'frame_shadow_color', 'badge_shadow_color', 'title_shadow_color', 'carousel_shadow_color' ) as $color_key ) {
 			$raw_color = ( 'carousel_shadow_color' === $color_key && ! isset( $input[ $color_key ] ) ) ? ( $input['title_shadow_color'] ?? '' ) : ( $input[ $color_key ] ?? '' );
 			$color     = is_scalar( $raw_color ) ? sanitize_hex_color( wp_unslash( $raw_color ) ) : '';
 
@@ -1702,6 +1709,11 @@ final class Plugin {
 		$settings = $this->apply_post_layout_overrides( $post->ID, $settings );
 		$mode     = (string) $settings['image_display_mode'];
 
+		if ( 'photo_card' === $mode ) {
+			$this->draw_photo_card_layout( $image, $source_image, $post, $safe_area, $settings, $logo, $custom_title, $custom_badge );
+			return $image;
+		}
+
 		// The text block normally spans the whole frame; the panel layouts narrow it to the title panel.
 		$text_left = $frame_left;
 		$text_top  = $frame_top;
@@ -1833,6 +1845,313 @@ final class Plugin {
 		}
 
 		return $image;
+	}
+
+	/**
+	 * Draw the "photo + white card" layout: the whole article image over a blurred copy of itself,
+	 * with every piece of text on a solid card so it never sits on the photo.
+	 *
+	 * @param resource             $image        Target image.
+	 * @param resource             $source       Source image.
+	 * @param WP_Post              $post         Source post.
+	 * @param array<string, int>   $safe         Safe-area insets.
+	 * @param array<string, mixed> $settings     Plugin settings.
+	 * @param resource|null        $logo         Logo image resource.
+	 * @param string               $custom_title Carousel slide text.
+	 * @param string               $custom_badge Carousel slide badge.
+	 */
+	private function draw_photo_card_layout( $image, $source, WP_Post $post, array $safe, array $settings, $logo, string $custom_title, string $custom_badge ): void {
+		$width  = imagesx( $image );
+		$height = imagesy( $image );
+		$side   = $width > $height * 1.4;
+		$unit   = min( $width, $height ) / 1080 * ( $side ? 1.25 : 1 );
+		$px     = static function ( float $value ) use ( $unit ): int {
+			return (int) round( $value * $unit );
+		};
+		// GD sizes text in points: 1pt is 4/3 px.
+		$pt = static function ( float $pixels ) use ( $unit ): int {
+			return max( 8, (int) round( $pixels * $unit * 0.75 ) );
+		};
+
+		$pad    = $px( 36 );
+		$left   = max( $pad, $safe['left'] );
+		$right  = $width - max( $pad, $safe['right'] );
+		$top    = max( $pad, $safe['top'] );
+		$bottom = $height - max( $pad, $safe['bottom'] );
+
+		$this->copy_distorted_blurred_background( $image, $source, $width, $height );
+
+		$card_left = $side ? (int) round( $width * 0.47 ) : $left;
+		$inner     = $px( 44 );
+		$x         = $card_left + $inner;
+		$content   = max( 1, $right - $inner - $x );
+
+		$title_font = $this->get_font_path();
+		$badge_font = $this->get_font_path( 'badge_font_path' );
+		$url_font   = $this->get_font_path( 'url_font_path' );
+
+		$badge         = $this->decode_text_for_image( '' !== trim( $custom_badge ) ? $custom_badge : $this->get_post_meta_label( $post ) );
+		$badge_height  = '' !== trim( $badge ) ? $px( 56 ) : 0;
+		$badge_gap     = $badge_height ? $px( 26 ) : 0;
+		$byline_height = $this->shows_author( $post->ID ) && $this->get_post_authors( $post ) ? $px( 60 ) : 0;
+		$byline_gap    = $byline_height ? $px( 28 ) : 0;
+		$footer_height = $px( 52 );
+		$footer_gap    = $px( 34 );
+		$chrome        = $px( 44 ) + $badge_height + $badge_gap + $byline_gap + $byline_height + $footer_gap + $footer_height + $px( 36 );
+
+		$available = $bottom - $top;
+		$preferred = $side ? $available : (int) round( $available * ( $height > $width * 1.6 ? 0.56 : 0.6 ) );
+		$maximum   = $side ? $available : (int) round( $available * 0.74 );
+		$lines     = array();
+		$line_step = 0;
+
+		if ( '' !== trim( $custom_title ) ) {
+			$heading_font = $this->get_font_path( 'carousel_heading_font_path' );
+			$body_font    = $this->get_font_path( 'carousel_text_font_path' );
+			$heading_size = absint( $settings['carousel_heading_font_size'] ) ?: max( 24, (int) round( $width * 0.052 ) );
+			$body_size    = absint( $settings['carousel_text_font_size'] ) ?: max( 18, (int) round( $width * 0.032 ) );
+			$layout       = $this->layout_markup_text( $custom_title, $heading_font, $heading_size, $body_font, $body_size, $content );
+			$title_height = max( 1, min( $layout['height'], $maximum - $chrome ) );
+		} else {
+			$title    = $this->decode_text_for_image( trim( get_the_title( $post ) ) );
+			$title    = '' === $title ? esc_html__( 'Untitled', 'wp-social-post-graphics' ) : $title;
+			$size     = absint( $settings['title_font_size'] ) ?: $pt( 70 );
+			$readable = min( $size, $pt( 44 ) );
+			$smallest = min( $size, self::MIN_FIT_FONT_SIZE );
+
+			// Shrink to the readable size to leave the photo room; only then let the card grow.
+			while ( true ) {
+				$line_step    = (int) round( $size * 1.6 );
+				$lines        = $this->wrap_text( $title, $title_font, $size, $content );
+				$title_height = count( $lines ) * $line_step;
+				$limit        = $size > $readable ? $preferred : $maximum;
+				$fits         = $chrome + $title_height <= $limit && ! $this->has_overflowing_word( $title, $title_font, $size, $content );
+
+				if ( $fits || $size <= $smallest ) {
+					break;
+				}
+				--$size;
+			}
+
+			$this->record_fit_problem( $fits, $size, $readable );
+			$title_size = $size;
+
+			$max_lines = max( 1, (int) floor( ( $maximum - $chrome ) / max( 1, $line_step ) ) );
+			if ( count( $lines ) > $max_lines ) {
+				$lines                   = array_slice( $lines, 0, $max_lines );
+				$lines[ $max_lines - 1 ] = $this->fit_text_to_width( $lines[ $max_lines - 1 ] . '…', $title_font, $size, $content );
+				$title_height            = $max_lines * $line_step;
+			}
+		}
+
+		$card_top = $side ? $top : $bottom - $chrome - $title_height;
+
+		// The photo takes what the card leaves, and is always shown whole.
+		$photo = $this->get_contain_rectangle(
+			$source,
+			$left,
+			$top,
+			$side ? $card_left - $px( 24 ) - $left : $right - $left,
+			$side ? $bottom - $top : $card_top - $px( 24 ) - $top
+		);
+		$this->copy_rounded_image( $image, $source, $photo, $px( 32 ) );
+
+		$white = $this->allocate_hex_color( $image, '#ffffff' );
+		$ink   = $this->allocate_hex_color( $image, '#0e1116' );
+		$muted = $this->allocate_hex_color( $image, '#4f5663' );
+		$this->draw_rounded_filled_rectangle( $image, $card_left, $card_top, $right, $bottom, $px( 32 ), $white );
+
+		$accent = array_values( $this->hex_to_rgb( $settings['card_accent_color'] ) );
+		$y      = $card_top + $px( 44 );
+
+		if ( $badge_height ) {
+			$chip     = imagecolorallocate( $image, (int) round( 255 - ( 255 - $accent[0] ) * 0.15 ), (int) round( 255 - ( 255 - $accent[1] ) * 0.15 ), (int) round( 255 - ( 255 - $accent[2] ) * 0.15 ) );
+			$chip_ink = imagecolorallocate( $image, (int) round( $accent[0] * 0.52 ), (int) round( $accent[1] * 0.52 ), (int) round( $accent[2] * 0.52 ) );
+			$chip_pad = $px( 24 );
+			$size     = $this->shrink_to_width( $badge, $badge_font, $pt( 30 ), $content - 2 * $chip_pad );
+			$badge    = $this->fit_text_to_width( $badge, $badge_font, $size, $content - 2 * $chip_pad );
+			$chip_end = $x + $this->measure_text_box( $badge, $badge_font, $size )['width'] + 2 * $chip_pad;
+			$this->draw_rounded_filled_rectangle( $image, $x, $y, $chip_end, $y + $badge_height, (int) floor( $badge_height / 2 ), $chip );
+			$baseline = $y + (int) round( ( $badge_height + $this->measure_text_box( 'H', $badge_font, $size )['height'] ) / 2 );
+			$this->draw_text( $image, $badge, $x + $chip_pad, $baseline, $size, $chip_ink, $badge_font );
+			$y += $badge_height + $badge_gap;
+		}
+
+		if ( '' !== trim( $custom_title ) ) {
+			$settings['carousel_shadow_enabled']     = false;
+			$settings['carousel_vertical_alignment'] = 'top';
+			$this->draw_markup_text( $image, $custom_title, $x, $y, $content, $title_height, $settings, $ink );
+		} else {
+			foreach ( $lines as $index => $line ) {
+				$this->draw_text( $image, $line, $x, $y + $index * $line_step + (int) round( $title_size * 1.22 ), $title_size, $ink, $title_font );
+			}
+		}
+
+		// The footer hugs the bottom of the card; the byline sits right above it.
+		$footer_top = $bottom - $px( 36 ) - $footer_height;
+		if ( $byline_height ) {
+			$this->draw_author_byline( $image, $post, $x, $footer_top - $footer_gap - $byline_height, $content, $byline_height, $url_font, $ink, false );
+		}
+
+		$url = trim( (string) ( $settings['custom_site_url_text'] ?? '' ) );
+		$url = '' === $url ? home_url( '/' ) : $url;
+		$url = rtrim( (string) preg_replace( '#^https?://#i', '', $url ), '/' );
+
+		$size      = $this->shrink_to_width( $url, $url_font, $pt( 32 ), (int) round( $content * 0.55 ) );
+		$url       = $this->fit_text_to_width( $url, $url_font, $size, (int) round( $content * 0.55 ) );
+		$url_width = $this->measure_text_box( $url, $url_font, $size )['width'];
+		$baseline  = $footer_top + (int) round( ( $footer_height + $this->measure_text_box( 'o', $url_font, $size )['height'] ) / 2 );
+		$this->draw_text( $image, $url, $x + $content - $url_width, $baseline, $size, $muted, $url_font );
+
+		if ( $logo ) {
+			$this->draw_logo_on_light( $image, $logo, $x, $footer_top, $content - $url_width - $px( 36 ), $footer_height, array( 14, 17, 22 ) );
+		}
+
+		if ( $this->is_video_post( $post ) ) {
+			$this->draw_play_badge( $image, $photo[0] + $photo[2] - $px( 80 ), $photo[1] + $px( 80 ), $px( 108 ), $accent );
+		}
+	}
+
+	/**
+	 * Where an image lands when fitted whole and centered inside a box.
+	 *
+	 * @param resource $source Source image.
+	 * @param int      $x      Box left.
+	 * @param int      $y      Box top.
+	 * @param int      $width  Box width.
+	 * @param int      $height Box height.
+	 * @return int[] Left, top, width, height.
+	 */
+	private function get_contain_rectangle( $source, int $x, int $y, int $width, int $height ): array {
+		$scale       = min( max( 1, $width ) / max( 1, imagesx( $source ) ), max( 1, $height ) / max( 1, imagesy( $source ) ) );
+		$copy_width  = max( 1, (int) round( imagesx( $source ) * $scale ) );
+		$copy_height = max( 1, (int) round( imagesy( $source ) * $scale ) );
+
+		return array( $x + (int) round( ( $width - $copy_width ) / 2 ), $y + (int) round( ( $height - $copy_height ) / 2 ), $copy_width, $copy_height );
+	}
+
+	/**
+	 * Copy a whole image into a rectangle with smooth rounded corners.
+	 *
+	 * @param resource $target Target image.
+	 * @param resource $source Source image.
+	 * @param int[]    $rect   Left, top, width, height.
+	 * @param int      $radius Corner radius.
+	 */
+	private function copy_rounded_image( $target, $source, array $rect, int $radius ): void {
+		list( $left, $top, $width, $height ) = $rect;
+		$layer = imagecreatetruecolor( $width, $height );
+		if ( ! $layer ) {
+			return;
+		}
+
+		imagecopyresampled( $layer, $source, 0, 0, 0, 0, $width, $height, imagesx( $source ), imagesy( $source ) );
+		$radius = min( $radius, (int) floor( min( $width, $height ) / 2 ) );
+
+		// Keep what lies under the corners, then blend it back by each pixel's coverage.
+		for ( $dy = 0; $dy < $radius; $dy++ ) {
+			for ( $dx = 0; $dx < $radius; $dx++ ) {
+				$coverage = max( 0, min( 1, $radius - hypot( $radius - $dx - 0.5, $radius - $dy - 0.5 ) + 0.5 ) );
+				if ( $coverage >= 1 ) {
+					continue;
+				}
+				foreach ( array( array( $dx, $dy ), array( $width - 1 - $dx, $dy ), array( $dx, $height - 1 - $dy ), array( $width - 1 - $dx, $height - 1 - $dy ) ) as $point ) {
+					$under = imagecolorat( $target, $left + $point[0], $top + $point[1] );
+					$over  = imagecolorat( $layer, $point[0], $point[1] );
+					$mixed = 0;
+					foreach ( array( 16, 8, 0 ) as $shift ) {
+						$mixed |= (int) round( ( ( $over >> $shift ) & 0xFF ) * $coverage + ( ( $under >> $shift ) & 0xFF ) * ( 1 - $coverage ) ) << $shift;
+					}
+					imagesetpixel( $layer, $point[0], $point[1], $mixed );
+				}
+			}
+		}
+
+		imagecopy( $target, $layer, $left, $top, 0, 0, $width, $height );
+		imagedestroy( $layer );
+	}
+
+	/**
+	 * Draw the logo on the white card. A logo made for dark backgrounds (mostly white) has its
+	 * white parts turned dark so it stays visible; other colors are kept.
+	 *
+	 * @param resource $target     Target image.
+	 * @param resource $logo       Logo image.
+	 * @param int      $x          Left.
+	 * @param int      $y          Top.
+	 * @param int      $max_width  Widest allowed.
+	 * @param int      $max_height Tallest allowed.
+	 * @param int[]    $ink        Replacement color for white parts.
+	 */
+	private function draw_logo_on_light( $target, $logo, int $x, int $y, int $max_width, int $max_height, array $ink ): void {
+		list( , , $width, $height ) = $this->get_contain_rectangle( $logo, 0, 0, max( 1, $max_width ), $max_height );
+		$layer = imagecreatetruecolor( $width, $height );
+		if ( ! $layer ) {
+			return;
+		}
+
+		imagealphablending( $layer, false );
+		imagesavealpha( $layer, true );
+		imagecopyresampled( $layer, $logo, 0, 0, 0, 0, $width, $height, imagesx( $logo ), imagesy( $logo ) );
+
+		$light   = array();
+		$visible = 0;
+		for ( $py = 0; $py < $height; $py++ ) {
+			for ( $px = 0; $px < $width; $px++ ) {
+				$color = imagecolorsforindex( $layer, imagecolorat( $layer, $px, $py ) );
+				if ( $color['alpha'] > 100 ) {
+					continue;
+				}
+				++$visible;
+				$low  = min( $color['red'], $color['green'], $color['blue'] );
+				$high = max( $color['red'], $color['green'], $color['blue'] );
+				if ( $low > 150 && $high - $low < 50 ) {
+					$light[] = array( $px, $py, $color['alpha'] );
+				}
+			}
+		}
+
+		if ( count( $light ) > $visible * 0.3 ) {
+			foreach ( $light as $pixel ) {
+				imagesetpixel( $layer, $pixel[0], $pixel[1], imagecolorallocatealpha( $layer, $ink[0], $ink[1], $ink[2], $pixel[2] ) );
+			}
+		}
+
+		imagealphablending( $target, true );
+		imagecopy( $target, $layer, $x, $y + (int) round( ( $max_height - $height ) / 2 ), 0, 0, $width, $height );
+		imagedestroy( $layer );
+	}
+
+	/**
+	 * Draw a filled round play button.
+	 *
+	 * @param resource $image    Target image.
+	 * @param int      $cx       Center x.
+	 * @param int      $cy       Center y.
+	 * @param int      $size     Diameter.
+	 * @param int[]    $accent   Circle color.
+	 */
+	private function draw_play_badge( $image, int $cx, int $cy, int $size, array $accent ): void {
+		$big   = $size * 4;
+		$layer = imagecreatetruecolor( $big, $big );
+		if ( ! $layer ) {
+			return;
+		}
+
+		imagealphablending( $layer, false );
+		imagesavealpha( $layer, true );
+		imagefilledrectangle( $layer, 0, 0, $big - 1, $big - 1, imagecolorallocatealpha( $layer, $accent[0], $accent[1], $accent[2], 127 ) );
+		imagefilledellipse( $layer, (int) ( $big / 2 ), (int) ( $big / 2 ), $big - 2, $big - 2, imagecolorallocate( $layer, $accent[0], $accent[1], $accent[2] ) );
+		$points = array( (int) ( $big * 0.39 ), (int) ( $big * 0.29 ), (int) ( $big * 0.74 ), (int) ( $big * 0.5 ), (int) ( $big * 0.39 ), (int) ( $big * 0.71 ) );
+		if ( PHP_VERSION_ID >= 80100 ) {
+			imagefilledpolygon( $layer, $points, imagecolorallocate( $layer, 14, 17, 22 ) );
+		} else {
+			imagefilledpolygon( $layer, $points, 3, imagecolorallocate( $layer, 14, 17, 22 ) );
+		}
+
+		imagealphablending( $image, true );
+		imagecopyresampled( $image, $layer, $cx - (int) ( $size / 2 ), $cy - (int) ( $size / 2 ), 0, 0, $size, $size, $big, $big );
+		imagedestroy( $layer );
 	}
 
 	/**
@@ -2830,7 +3149,7 @@ final class Plugin {
 	 * @param int               $color     Text color.
 	 * @return int Width drawn.
 	 */
-	private function draw_author_byline( $image, WP_Post $post, int $x, int $y, int $max_width, int $height, string $font_path, int $color ): int {
+	private function draw_author_byline( $image, WP_Post $post, int $x, int $y, int $max_width, int $height, string $font_path, int $color, bool $shadow_allowed = true ): int {
 		if ( ! $this->shows_author( $post->ID ) ) {
 			return 0;
 		}
@@ -2872,7 +3191,7 @@ final class Plugin {
 		$baseline = $y + (int) round( ( $height + $this->get_text_height( $font_path, $font_size ) ) / 2 );
 		$settings = $this->get_settings();
 
-		if ( ! empty( $settings['title_shadow_enabled'] ) ) {
+		if ( $shadow_allowed && ! empty( $settings['title_shadow_enabled'] ) ) {
 			$shadow = $this->allocate_hex_color_alpha( $image, $settings['title_shadow_color'], $this->opacity_to_gd_alpha( absint( $settings['title_shadow_opacity'] ) ) );
 			$this->draw_text_shadow( $image, $text, $text_x, $baseline, $font_size, $shadow, $font_path, absint( $settings['title_shadow_offset'] ), absint( $settings['title_shadow_blur'] ) );
 		}
@@ -4497,6 +4816,7 @@ final class Plugin {
 	 */
 	private function get_layout_options(): array {
 		return array(
+			'photo_card'              => __( 'Whole image + white card (new site design)', 'wp-social-post-graphics' ),
 			'split_panel'             => __( 'Image + title panel', 'wp-social-post-graphics' ),
 			'typographic'             => __( 'Typographic (image as texture)', 'wp-social-post-graphics' ),
 			'fit_width_cropped'       => __( 'Cover canvas with centered crop', 'wp-social-post-graphics' ),
@@ -4890,7 +5210,7 @@ final class Plugin {
 	private function get_preview_data( int $post_id ): array {
 		$post     = get_post( $post_id );
 		$settings = $this->get_settings();
-		$keys     = array( 'border_padding', 'border_thickness', 'border_radius', 'border_line_type', 'text_color', 'accent_color', 'panel_color', 'overlay_color', 'overlay_opacity', 'gradient_direction', 'badge_background_color', 'badge_background_opacity', 'badge_background_radius', 'badge_font_size', 'url_font_size', 'title_font_size', 'title_vertical_alignment', 'split_direction', 'image_display_mode', 'typographic_texture', 'typographic_thumbnail' );
+		$keys     = array( 'border_padding', 'border_thickness', 'border_radius', 'border_line_type', 'text_color', 'accent_color', 'card_accent_color', 'panel_color', 'overlay_color', 'overlay_opacity', 'gradient_direction', 'badge_background_color', 'badge_background_opacity', 'badge_background_radius', 'badge_font_size', 'url_font_size', 'title_font_size', 'title_vertical_alignment', 'split_direction', 'image_display_mode', 'typographic_texture', 'typographic_thumbnail' );
 		$preview  = array();
 		foreach ( $keys as $key ) {
 			$preview[ $key ] = $settings[ $key ] ?? '';
@@ -4947,6 +5267,7 @@ final class Plugin {
 			'image_display_mode'        => 'fit_width_cropped',
 			'split_direction'           => 'auto',
 			'panel_color'               => '#14315c',
+			'card_accent_color'         => '#00a1b9',
 			'typographic_texture'       => true,
 			'typographic_thumbnail'     => true,
 			'logo_attachment_id'        => 0,

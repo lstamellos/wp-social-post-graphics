@@ -179,6 +179,8 @@ final class Plugin {
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_admin_assets' ) );
 		add_action( 'admin_post_wpspg_generate', array( $this, 'handle_generate_request' ) );
 		add_action( 'wp_ajax_wpspg_save_logo', array( $this, 'handle_save_logo_request' ) );
+		add_action( 'wp_ajax_wpspg_generate_ajax', array( $this, 'handle_generate_ajax_request' ) );
+		add_action( 'wp_ajax_wpspg_studio_state', array( $this, 'handle_studio_state_request' ) );
 		add_action( 'save_post', array( $this, 'save_article_badge_options' ) );
 		add_action( 'transition_post_status', array( $this, 'generate_when_published' ), 10, 3 );
 		add_action( 'wpspg_generate_async', array( $this, 'run_async_generation' ) );
@@ -1061,12 +1063,17 @@ final class Plugin {
 			return;
 		}
 
+		// On post-new.php there is no ?post= yet, only the auto-draft WordPress just created.
 		$post_id = $this->get_request_absint( $_GET['post'] ?? 0 );
+		if ( ! $post_id && get_post() ) {
+			$post_id = (int) get_post()->ID;
+		}
+		$is_block_editor        = method_exists( $screen, 'is_block_editor' ) && $screen->is_block_editor();
 		$has_generated_graphics = $post_id && $this->has_generated_attachments( $post_id );
 		wp_enqueue_media();
 		$script_deps = array( 'media-editor', 'media-views' );
-		if ( function_exists( 'use_block_editor_for_post_type' ) && use_block_editor_for_post_type( $screen->post_type ) ) {
-			// Block editor panel only; the classic editor does not need these packages.
+		if ( $is_block_editor ) {
+			// Block editor studio only; the classic editor does not need these packages.
 			$script_deps = array_merge( $script_deps, array( 'wp-components', 'wp-data', 'wp-edit-post', 'wp-element', 'wp-i18n', 'wp-plugins' ) );
 		}
 		wp_enqueue_script(
@@ -1080,6 +1087,11 @@ final class Plugin {
 			'wpspg-admin',
 			'WPSPG',
 			array(
+				'isBlockEditor'        => $is_block_editor,
+				'ajaxUrl'              => admin_url( 'admin-ajax.php' ),
+				'generateNonce'        => $post_id ? wp_create_nonce( 'wpspg_generate_' . $post_id ) : '',
+				'graphics'             => $post_id && $is_block_editor ? $this->get_generated_graphics( $post_id ) : array(),
+				'studio'               => $this->get_studio_strings(),
 				'badgeMetaKey'         => self::CATEGORY_BADGE_META,
 				'dimensionsMetaKey'    => self::POST_DIMENSIONS_META,
 				'layoutMetaKey'        => self::LAYOUT_META,
@@ -1133,10 +1145,55 @@ final class Plugin {
 				'backgroundImageLabel' => esc_html__( 'Background image', 'wp-social-post-graphics' ),
 				'defaultImageText' => esc_html__( 'Default post image', 'wp-social-post-graphics' ),
 				'addSlideText' => esc_html__( 'Add carousel graphic', 'wp-social-post-graphics' ),
+				'removeSlideText' => esc_html__( 'Remove slide', 'wp-social-post-graphics' ),
 				/* translators: %d: image attachment ID */
 				'imageNumberText' => esc_html__( 'Image #%d', 'wp-social-post-graphics' ),
 				'badgeHelp' => esc_html__( 'Optional. Leave blank to use the post category.', 'wp-social-post-graphics' ),
 			)
+		);
+
+		if ( $is_block_editor ) {
+			wp_enqueue_script(
+				'wpspg-studio',
+				WPSPG_URL . 'assets/js/studio.js',
+				array( 'wpspg-admin' ),
+				$this->get_asset_version( 'assets/js/studio.js' ),
+				true
+			);
+		}
+	}
+
+	/**
+	 * Interface strings of the editor studio (rendered by React, so not HTML-escaped).
+	 *
+	 * @return array<string,string>
+	 */
+	private function get_studio_strings(): array {
+		return array(
+			'open'            => __( 'Open graphics studio', 'wp-social-post-graphics' ),
+			'unsaved'         => __( 'Save the post first to open the studio.', 'wp-social-post-graphics' ),
+			'formats'         => __( 'Formats', 'wp-social-post-graphics' ),
+			'carousel'        => __( 'Carousel', 'wp-social-post-graphics' ),
+			'ready'           => __( 'Ready', 'wp-social-post-graphics' ),
+			'generate'        => __( 'Generate social graphics', 'wp-social-post-graphics' ),
+			'saveGenerate'    => __( 'Save draft and generate', 'wp-social-post-graphics' ),
+			'updateGenerate'  => __( 'Update post and generate', 'wp-social-post-graphics' ),
+			'saving'          => __( 'Saving…', 'wp-social-post-graphics' ),
+			'generating'      => __( 'Generating…', 'wp-social-post-graphics' ),
+			'needImage'       => __( 'Set a featured image before generating.', 'wp-social-post-graphics' ),
+			'saveFailed'      => __( 'The post could not be saved, so nothing was generated.', 'wp-social-post-graphics' ),
+			'failed'          => __( 'Generation failed. Please try again.', 'wp-social-post-graphics' ),
+			/* translators: %d: number of graphics */
+			'done'            => __( 'Generated %d graphics.', 'wp-social-post-graphics' ),
+			'noneDone'        => __( 'No social media graphics were generated.', 'wp-social-post-graphics' ),
+			'empty'           => __( 'No graphics yet.', 'wp-social-post-graphics' ),
+			'download'        => __( 'Download', 'wp-social-post-graphics' ),
+			'downloadAll'     => __( 'Download all', 'wp-social-post-graphics' ),
+			'view'            => __( 'Open', 'wp-social-post-graphics' ),
+			'library'         => __( 'Open in media library', 'wp-social-post-graphics' ),
+			'enlarge'         => __( 'Enlarge preview', 'wp-social-post-graphics' ),
+			'back'            => __( '← All formats', 'wp-social-post-graphics' ),
+			'untitled'        => __( 'Post title', 'wp-social-post-graphics' ),
 		);
 	}
 
@@ -1193,36 +1250,165 @@ final class Plugin {
 
 		check_admin_referer( 'wpspg_generate_' . $post_id );
 
-		if ( isset( $_GET['category_badge_text'] ) ) {
-			$this->update_category_badge_override( $post_id, wp_unslash( $_GET['category_badge_text'] ) );
+		$this->apply_generation_options( $post_id, $_GET );
+
+		$result = $this->generate_with_lock( $post_id );
+		if ( null === $result ) {
+			wp_die( esc_html__( 'Graphics are already being generated for this post. Please wait a minute and try again.', 'wp-social-post-graphics' ), '', array( 'response' => 429 ) );
 		}
 
-		if ( isset( $_GET['wpspg_show_author'] ) ) {
-			$this->update_show_author( $post_id, wp_unslash( $_GET['wpspg_show_author'] ) );
+		$this->store_generation_notice( $post_id, $result );
+
+		wp_safe_redirect( $this->get_media_library_url( $post_id ) );
+		exit;
+	}
+
+	/**
+	 * Generate graphics from the editor without leaving the page.
+	 */
+	public function handle_generate_ajax_request(): void {
+		$post_id = $this->verify_editor_ajax_request();
+
+		$this->apply_generation_options( $post_id, $_POST ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
+
+		$result = $this->generate_with_lock( $post_id );
+		if ( null === $result ) {
+			wp_send_json_error( array( 'message' => __( 'Graphics are already being generated for this post. Please wait a minute and try again.', 'wp-social-post-graphics' ) ), 429 );
 		}
 
-		if ( isset( $_GET['wpspg_dimensions_submitted'] ) ) {
-			$this->update_post_dimensions( $post_id, wp_unslash( $_GET['wpspg_dimensions'] ?? array() ) );
+		wp_send_json_success(
+			array_merge(
+				$this->get_studio_state( $post_id ),
+				array(
+					'count'    => absint( $result['count'] ?? 0 ),
+					'messages' => array_map( 'wp_specialchars_decode', array_merge( $result['errors'] ?? array(), $result['warnings'] ?? array() ) ),
+				)
+			)
+		);
+	}
+
+	/**
+	 * Send the current graphics and preview data of a post to the editor.
+	 */
+	public function handle_studio_state_request(): void {
+		wp_send_json_success( $this->get_studio_state( $this->verify_editor_ajax_request() ) );
+	}
+
+	/**
+	 * Check capability and nonce of an editor AJAX request.
+	 *
+	 * @return int Post ID.
+	 */
+	private function verify_editor_ajax_request(): int {
+		$post_id = absint( $_POST['post_id'] ?? 0 ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
+
+		if ( ! $this->current_user_can_generate_for_post( $post_id ) || ! check_ajax_referer( 'wpspg_generate_' . $post_id, 'nonce', false ) ) {
+			wp_send_json_error( array( 'message' => __( 'You are not allowed to generate graphics for this post.', 'wp-social-post-graphics' ) ), 403 );
 		}
 
-		if ( isset( $_GET['wpspg_layout_submitted'] ) ) {
-			$this->update_post_layout( $post_id, wp_unslash( $_GET['wpspg_layout'] ?? '' ), wp_unslash( $_GET['wpspg_split_direction'] ?? '' ) );
+		return $post_id;
+	}
+
+	/**
+	 * Store the per-post choices sent together with a generation request.
+	 *
+	 * @param int                 $post_id Post ID.
+	 * @param array<string,mixed> $source  Raw (slashed) request data, already nonce-checked.
+	 */
+	private function apply_generation_options( int $post_id, array $source ): void {
+		if ( isset( $source['category_badge_text'] ) ) {
+			$this->update_category_badge_override( $post_id, wp_unslash( $source['category_badge_text'] ) );
 		}
 
+		if ( isset( $source['wpspg_show_author'] ) ) {
+			$this->update_show_author( $post_id, wp_unslash( $source['wpspg_show_author'] ) );
+		}
+
+		if ( isset( $source['wpspg_dimensions_submitted'] ) ) {
+			$this->update_post_dimensions( $post_id, wp_unslash( $source['wpspg_dimensions'] ?? array() ) );
+		}
+
+		if ( isset( $source['wpspg_layout_submitted'] ) ) {
+			$this->update_post_layout( $post_id, wp_unslash( $source['wpspg_layout'] ?? '' ), wp_unslash( $source['wpspg_split_direction'] ?? '' ) );
+		}
+	}
+
+	/**
+	 * Generate a post's graphics unless a run is already in progress.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return array<string,mixed>|null Result, or null when locked.
+	 */
+	private function generate_with_lock( int $post_id ): ?array {
 		$this->ensure_badge_text( $post_id );
 
 		$lock_key = 'wpspg_lock_' . $post_id;
 		if ( get_transient( $lock_key ) ) {
-			wp_die( esc_html__( 'Graphics are already being generated for this post. Please wait a minute and try again.', 'wp-social-post-graphics' ), '', array( 'response' => 429 ) );
+			return null;
 		}
 
 		set_transient( $lock_key, 1, MINUTE_IN_SECONDS );
 		$result = $this->generate_graphics_for_post( $post_id, true );
 		delete_transient( $lock_key );
-		$this->store_generation_notice( $post_id, $result );
 
-		wp_safe_redirect( $this->get_media_library_url( $post_id ) );
-		exit;
+		return $result;
+	}
+
+	/**
+	 * Data the editor studio refreshes after saving or generating.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return array<string,mixed>
+	 */
+	private function get_studio_state( int $post_id ): array {
+		return array(
+			'graphics'     => $this->get_generated_graphics( $post_id ),
+			'previewData'  => $this->get_preview_data( $post_id ),
+			'badgeSources' => $this->get_badge_source_values( $post_id ),
+		);
+	}
+
+	/**
+	 * Describe the generated graphics of a post, in the order of the formats.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return array<int,array<string,mixed>>
+	 */
+	private function get_generated_graphics( int $post_id ): array {
+		$order    = array_flip( array_keys( self::DIMENSIONS ) );
+		$graphics = array();
+
+		foreach ( $this->get_generated_attachment_ids( $post_id ) as $attachment_id ) {
+			$url = wp_get_attachment_url( $attachment_id );
+			if ( ! $url ) {
+				continue;
+			}
+
+			$key  = (string) get_post_meta( $attachment_id, self::DIMENSION_META, true );
+			$file = get_attached_file( $attachment_id );
+			// Regenerated files keep their name, so the version has to bust the browser cache.
+			$version = $file && file_exists( $file ) ? (string) filemtime( $file ) : '';
+			$thumb   = wp_get_attachment_image_url( $attachment_id, 'medium' ) ?: $url;
+
+			$graphics[] = array(
+				'id'    => $attachment_id,
+				'key'   => $key,
+				'label' => wp_specialchars_decode( $this->get_generated_dimension_label( $key ), ENT_QUOTES ),
+				'url'   => add_query_arg( 'v', $version, $url ),
+				'thumb' => add_query_arg( 'v', $version, $thumb ),
+				'file'  => wp_basename( $url ),
+				'sort'  => ( $order[ preg_replace( '/-carousel-[0-9]+$/', '', $key ) ] ?? count( $order ) ) . '-' . $key,
+			);
+		}
+
+		usort(
+			$graphics,
+			static function ( array $a, array $b ): int {
+				return strnatcmp( $a['sort'], $b['sort'] );
+			}
+		);
+
+		return $graphics;
 	}
 
 	/**
@@ -5297,7 +5483,7 @@ final class Plugin {
 			'imageUrl'   => $thumbnail_id ? (string) wp_get_attachment_image_url( $thumbnail_id, 'large' ) : '',
 			'logoUrl'    => $logo_id ? (string) wp_get_attachment_image_url( $logo_id, 'medium' ) : '',
 			'title'      => $post instanceof WP_Post ? $this->decode_text_for_image( trim( get_the_title( $post ) ) ) : '',
-			'badge'      => $post instanceof WP_Post ? $this->decode_text_for_image( $this->get_category_badge_override( $post_id ) ?: $this->get_post_meta_label( $post ) ) : '',
+			'badge'      => $post instanceof WP_Post ? $this->decode_text_for_image( $this->get_category_badge_override( $post_id ) ?: $this->get_default_category_badge_text( $post ) ) : '',
 			'urlText'    => $url,
 			'authorText' => $post instanceof WP_Post ? $this->join_author_names( wp_list_pluck( $this->get_post_authors( $post ), 'name' ) ) : '',
 			'authorAvatars' => $post instanceof WP_Post ? $this->get_author_preview_avatars( $post ) : array(),

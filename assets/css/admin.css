@@ -170,80 +170,15 @@
 	margin: 10px 0;
 }
 
-.wpspg-editor-badge-sources,
-.wpspg-editor-dimensions {
-	margin-bottom: 12px;
-}
-
-.wpspg-editor-dimensions > p {
-	font-weight: 600;
-	margin: 0 0 8px;
-}
-
 .wpspg-generate-button.disabled {
 	opacity: 0.6;
 	pointer-events: none;
-}
-
-.wpspg-editor-carousel {
-	border-top: 1px solid #dcdcde;
-	margin-top: 16px;
-	padding-top: 14px;
-}
-
-.wpspg-editor-section-title {
-	font-weight: 600;
-	margin-bottom: 4px;
 }
 
 .wpspg-editor-help {
 	color: #646970;
 	font-size: 12px;
 	margin-top: 0;
-}
-
-.wpspg-editor-carousel-slide {
-	background: #f6f7f7;
-	border: 1px solid #dcdcde;
-	border-radius: 3px;
-	margin-bottom: 12px;
-	padding: 10px;
-}
-
-.wpspg-editor-slide-background {
-	border-top: 1px solid #dcdcde;
-	display: flex;
-	flex-direction: column;
-	gap: 8px;
-	margin-top: 10px;
-	padding-top: 10px;
-}
-
-.wpspg-editor-slide-background-label,
-.wpspg-editor-slide-background-name {
-	display: block;
-}
-
-.wpspg-editor-slide-background-label {
-	font-weight: 600;
-}
-
-.wpspg-editor-slide-background-name {
-	color: #646970;
-	font-size: 12px;
-}
-
-.wpspg-editor-slide-background-preview {
-	background: #fff;
-	border: 1px solid #c3c4c7;
-	height: auto;
-	max-width: 100%;
-}
-
-.wpspg-editor-slide-background-actions {
-	display: flex;
-	flex-direction: column;
-	gap: 6px;
 }
 
 .wpspg-preview-layout {
@@ -352,17 +287,6 @@
 }
 
 /* Editor panel. */
-.wpspg-editor-dimension-line {
-	align-items: center;
-	display: flex;
-	gap: 8px;
-	justify-content: space-between;
-}
-
-.wpspg-editor-dimension-line .components-base-control {
-	flex: 1;
-}
-
 .wpspg-dimension-preview {
 	background: #f0f0f1;
 	border: 1px solid #dcdcde;
@@ -381,4 +305,272 @@
 .wpspg-dimension-options label {
 	display: inline-block;
 	margin-right: 4px;
+}
+
+/* Editor studio. */
+.wpspg-panel-open.components-button {
+	justify-content: center;
+	width: 100%;
+}
+
+.wpspg-panel-thumbs {
+	background: none;
+	border: 0;
+	cursor: pointer;
+	display: grid;
+	gap: 6px;
+	grid-template-columns: repeat(4, 1fr);
+	margin: 0 0 10px;
+	padding: 0;
+	width: 100%;
+}
+
+.wpspg-panel-thumbs:disabled {
+	cursor: default;
+	opacity: 0.5;
+}
+
+.wpspg-panel-unsaved {
+	margin: 8px 0 0;
+}
+
+.wpspg-panel-thumbs img {
+	aspect-ratio: 1;
+	border: 1px solid #dcdcde;
+	object-fit: cover;
+	width: 100%;
+}
+
+.components-modal__frame.wpspg-studio {
+	height: calc(100vh - 60px);
+	max-height: none;
+	max-width: none;
+	width: min(1400px, calc(100vw - 40px));
+}
+
+.wpspg-studio .components-modal__content {
+	display: flex;
+	flex-direction: column;
+	margin-top: 0;
+	overflow: hidden;
+	padding: 0;
+}
+
+.wpspg-studio .components-modal__header {
+	border-bottom: 1px solid #dcdcde;
+	flex: none;
+	position: static;
+}
+
+/* Newer WordPress wraps the modal children in one extra div. */
+.wpspg-studio .components-modal__content > div:last-child:not(.components-modal__header) {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-height: 0;
+}
+
+.wpspg-studio-body {
+	display: grid;
+	flex: 1;
+	grid-template-columns: minmax(0, 1fr) 320px;
+	grid-template-rows: minmax(0, 1fr);
+	min-height: 0;
+}
+
+.wpspg-studio-stage,
+.wpspg-studio-settings {
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+}
+
+.wpspg-studio-stage {
+	background: #f6f7f7;
+}
+
+.wpspg-studio-settings {
+	border-left: 1px solid #dcdcde;
+}
+
+.wpspg-studio-fields,
+.wpspg-studio-content {
+	flex: 1;
+	min-height: 0;
+	overflow: auto;
+	padding: 16px 20px;
+}
+
+.wpspg-studio-actions {
+	border-top: 1px solid #dcdcde;
+	padding: 12px 20px;
+}
+
+.wpspg-studio-actions .components-notice {
+	margin: 0 0 10px;
+}
+
+.wpspg-studio-generate.components-button {
+	gap: 6px;
+	height: 44px;
+	justify-content: center;
+	width: 100%;
+}
+
+.wpspg-studio-sources {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin-bottom: 20px;
+}
+
+.wpspg-studio-tabs {
+	background: #fff;
+	border-bottom: 1px solid #dcdcde;
+	display: flex;
+	gap: 8px;
+	padding: 0 20px;
+}
+
+.wpspg-studio-tabs button {
+	background: none;
+	border: 0;
+	border-bottom: 3px solid transparent;
+	cursor: pointer;
+	padding: 12px 8px 9px;
+}
+
+.wpspg-studio-tabs button[aria-selected="true"] {
+	border-bottom-color: var(--wp-admin-theme-color, #2271b1);
+	font-weight: 600;
+}
+
+.wpspg-studio-formats,
+.wpspg-studio-ready {
+	align-items: flex-end;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 24px;
+	justify-content: center;
+}
+
+.wpspg-studio figure {
+	margin: 0;
+	text-align: center;
+}
+
+.wpspg-studio figure .components-checkbox-control {
+	font-size: 12px;
+	margin-top: 8px;
+}
+
+.wpspg-studio figure .components-base-control__field,
+.wpspg-studio figure .components-checkbox-control > div > div {
+	justify-content: center;
+}
+
+.wpspg-studio-preview {
+	background: none;
+	border: 0;
+	cursor: zoom-in;
+	padding: 0;
+}
+
+.wpspg-studio-preview canvas {
+	box-shadow: 0 1px 6px rgba(0, 0, 0, 0.18);
+	display: block;
+	height: auto;
+	max-height: clamp(160px, calc(50vh - 180px), 320px);
+	max-width: 280px;
+	width: auto;
+}
+
+.wpspg-studio-formats figure.is-off canvas {
+	opacity: 0.4;
+}
+
+.wpspg-studio-formats.is-zoomed .wpspg-studio-preview {
+	cursor: zoom-out;
+}
+
+.wpspg-studio-formats.is-zoomed canvas {
+	max-height: calc(100vh - 330px);
+	max-width: 100%;
+}
+
+.wpspg-studio-carousel {
+	max-width: 760px;
+}
+
+.wpspg-studio-slide {
+	background: #fff;
+	border: 1px solid #dcdcde;
+	display: flex;
+	gap: 16px;
+	margin-bottom: 12px;
+	padding: 14px;
+}
+
+.wpspg-studio-slide-image {
+	display: flex;
+	flex: 0 0 200px;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.wpspg-studio-slide-image img {
+	height: auto;
+	max-width: 100%;
+}
+
+.wpspg-studio-slide-image .components-button {
+	height: auto;
+	justify-content: center;
+	min-height: 36px;
+	white-space: normal;
+}
+
+.wpspg-studio-slide-fields {
+	flex: 1;
+}
+
+.wpspg-studio-ready {
+	align-items: flex-start;
+}
+
+.wpspg-studio-ready figure {
+	width: 200px;
+}
+
+.wpspg-studio-ready img {
+	border: 1px solid #c3c4c7;
+	display: block;
+	height: 220px;
+	object-fit: contain;
+	width: 100%;
+}
+
+.wpspg-studio-ready-actions {
+	display: flex;
+	gap: 16px;
+	margin-bottom: 16px;
+}
+
+@media (max-width: 782px) {
+	.wpspg-studio .components-modal__content {
+		overflow: auto;
+	}
+
+	.wpspg-studio-body {
+		display: block;
+		flex: none;
+	}
+
+	.wpspg-studio-slide {
+		flex-direction: column;
+	}
+
+	.wpspg-studio-slide-image {
+		flex: none;
+	}
 }

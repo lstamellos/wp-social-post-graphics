@@ -60,6 +60,11 @@ final class Plugin {
 	private const CAROUSEL_SLIDES_META = '_wpspg_carousel_slides';
 
 	/**
+	 * Per-post choice to show the author on the graphics.
+	 */
+	private const SHOW_AUTHOR_META = '_wpspg_show_author';
+
+	/**
 	 * Notice transient prefix.
 	 */
 	private const NOTICE_PREFIX = 'wpspg_notice_';
@@ -135,6 +140,13 @@ final class Plugin {
 	 * @var array<string, resource|\GdImage>
 	 */
 	private $blur_cache = array();
+
+	/**
+	 * Author bylines resolved during one generation run, keyed by post ID.
+	 *
+	 * @var array<int, array<int, array{name: string, image: resource|\GdImage|null}>>
+	 */
+	private $byline_cache = array();
 
 	/**
 	 * Text fitting problems found while composing the current graphic.
@@ -228,6 +240,19 @@ final class Plugin {
 					'show_in_rest'      => true,
 					'single'            => true,
 					'type'              => 'string',
+				)
+			);
+
+			register_post_meta(
+				$post_type,
+				self::SHOW_AUTHOR_META,
+				array(
+					'auth_callback'     => $auth_callback,
+					'default'           => false,
+					'sanitize_callback' => array( $this, 'sanitize_boolean_meta' ),
+					'show_in_rest'      => true,
+					'single'            => true,
+					'type'              => 'boolean',
 				)
 			);
 
@@ -1043,6 +1068,10 @@ final class Plugin {
 				'badgeMetaKey'         => self::CATEGORY_BADGE_META,
 				'dimensionsMetaKey'    => self::POST_DIMENSIONS_META,
 				'layoutMetaKey'        => self::LAYOUT_META,
+				'showAuthorMetaKey'    => self::SHOW_AUTHOR_META,
+				'showAuthor'           => $post_id ? $this->shows_author( $post_id ) : false,
+				'showAuthorLabel'      => esc_html__( 'Show author (avatar and name)', 'wp-social-post-graphics' ),
+				'authorPanelTitle'     => esc_html__( 'Author', 'wp-social-post-graphics' ),
 				'splitDirectionMetaKey' => self::SPLIT_DIRECTION_META,
 				'layout'               => $post_id ? $this->sanitize_layout_meta( get_post_meta( $post_id, self::LAYOUT_META, true ) ) : '',
 				'splitDirection'       => $post_id ? $this->sanitize_split_direction_meta( get_post_meta( $post_id, self::SPLIT_DIRECTION_META, true ) ) : '',
@@ -1151,6 +1180,10 @@ final class Plugin {
 
 		if ( isset( $_GET['category_badge_text'] ) ) {
 			$this->update_category_badge_override( $post_id, wp_unslash( $_GET['category_badge_text'] ) );
+		}
+
+		if ( isset( $_GET['wpspg_show_author'] ) ) {
+			$this->update_show_author( $post_id, wp_unslash( $_GET['wpspg_show_author'] ) );
 		}
 
 		if ( isset( $_GET['wpspg_dimensions_submitted'] ) ) {
@@ -1618,6 +1651,15 @@ final class Plugin {
 			imagedestroy( $cached );
 		}
 		$this->blur_cache = array();
+
+		foreach ( $this->byline_cache as $authors ) {
+			foreach ( $authors as $author ) {
+				if ( $author['image'] ) {
+					imagedestroy( $author['image'] );
+				}
+			}
+		}
+		$this->byline_cache = array();
 	}
 
 	/**
@@ -1715,9 +1757,10 @@ final class Plugin {
 		$meta_height         = $meta_box['height'] + 16;
 		$footer_height       = $this->draw_logo_and_site_url( $image, $logo, $url_font_path, $settings, $width, $height, $text_left, $frame_right, $frame_bottom, $inner_padding, $this->is_video_post( $post ) );
 		$title_bottom_margin = max( 18, (int) round( $height * 0.02 ) );
+		$byline_height       = $this->shows_author( $post->ID ) && $this->get_post_authors( $post ) ? max( 44, (int) round( min( $width, $height ) * 0.056 ) ) : 0;
 		$title_bottom        = max(
 			$meta_top + $meta_height + $title_bottom_margin,
-			$frame_bottom - $inner_padding - $footer_height - $title_bottom_margin
+			$frame_bottom - $inner_padding - $footer_height - $title_bottom_margin - ( $byline_height ? $byline_height + $title_bottom_margin : 0 )
 		);
 		$title_top          = $meta_top + $meta_height + max( 18, (int) round( $height * 0.02 ) );
 		$title_area_height  = max( 1, $title_bottom - $title_top );
@@ -1734,6 +1777,10 @@ final class Plugin {
 			$this->draw_rounded_border( $image, $content_left, $meta_top, $content_left + $meta_width, $meta_top + $meta_height, absint( $settings['badge_background_radius'] ), $badge_outline_width, $badge_outline_color, 'solid' );
 		}
 		$this->draw_text( $image, $meta_text, $content_left + 14, $meta_top + $meta_height - 11, $meta_size, $text_color, $badge_font_path );
+
+		if ( $byline_height ) {
+			$this->draw_author_byline( $image, $post, $content_left, $title_bottom + $title_bottom_margin, $content_width, $byline_height, $url_font_path, $text_color );
+		}
 
 		if ( '' !== trim( $custom_title ) ) {
 			$carousel_text_color = $this->allocate_hex_color( $image, $settings['carousel_text_color'] ?: $settings['text_color'] );
@@ -2565,6 +2612,326 @@ final class Plugin {
 	}
 
 	/**
+	 * Whether the post asks for its author on the graphics.
+	 *
+	 * @param int $post_id Post ID.
+	 */
+	private function shows_author( int $post_id ): bool {
+		return $this->sanitize_boolean_meta( get_post_meta( $post_id, self::SHOW_AUTHOR_META, true ) );
+	}
+
+	/**
+	 * Store the per-post author choice.
+	 *
+	 * @param int   $post_id Post ID.
+	 * @param mixed $value   Raw value.
+	 */
+	private function update_show_author( int $post_id, $value ): void {
+		if ( $this->sanitize_boolean_meta( $value ) ) {
+			update_post_meta( $post_id, self::SHOW_AUTHOR_META, '1' );
+			return;
+		}
+
+		delete_post_meta( $post_id, self::SHOW_AUTHOR_META );
+	}
+
+	/**
+	 * Authors of a post, aware of Molongui Authorship and Co-Authors Plus.
+	 *
+	 * @param WP_Post $post Post.
+	 * @return array<int, array{name: string, attachment_id: int, user: int|string}>
+	 */
+	private function get_post_authors( WP_Post $post ): array {
+		$authors = array();
+
+		if ( class_exists( '\Molongui\Authorship\Post' ) && class_exists( '\Molongui\Authorship\Author' ) ) {
+			try {
+				$references = \Molongui\Authorship\Post::get_authors( (int) $post->ID );
+				foreach ( $references ? $references : array() as $reference ) {
+					$profile  = new \Molongui\Authorship\Author( $reference->id, $reference->type );
+					$is_guest = 'guest' === $reference->type;
+
+					$authors[] = array(
+						'name'          => (string) $profile->get_display_name(),
+						'attachment_id' => (int) ( $is_guest ? get_post_thumbnail_id( $reference->id ) : get_user_meta( $reference->id, 'molongui_author_image_id', true ) ),
+						'user'          => $is_guest ? (string) $profile->get_email() : (int) $reference->id,
+					);
+				}
+			} catch ( \Throwable $error ) {
+				$authors = array();
+			}
+		}
+
+		if ( ! $authors && function_exists( 'get_coauthors' ) ) {
+			foreach ( get_coauthors( $post->ID ) as $coauthor ) {
+				$is_guest  = isset( $coauthor->type ) && 'guest-author' === $coauthor->type;
+				$authors[] = array(
+					'name'          => (string) $coauthor->display_name,
+					'attachment_id' => $is_guest ? (int) get_post_thumbnail_id( $coauthor->ID ) : 0,
+					'user'          => $is_guest ? (string) $coauthor->user_email : (int) $coauthor->ID,
+				);
+			}
+		}
+
+		if ( ! $authors && $post->post_author ) {
+			$authors[] = array(
+				'name'          => (string) get_the_author_meta( 'display_name', (int) $post->post_author ),
+				'attachment_id' => 0,
+				'user'          => (int) $post->post_author,
+			);
+		}
+
+		foreach ( $authors as &$author ) {
+			$author['name'] = $this->decode_text_for_image( trim( $author['name'] ) );
+		}
+		unset( $author );
+
+		$authors = array_values(
+			array_filter(
+				$authors,
+				static function ( array $author ): bool {
+					return '' !== $author['name'];
+				}
+			)
+		);
+
+		/**
+		 * Filters the authors shown on generated graphics.
+		 *
+		 * @param array<int, array{name: string, attachment_id: int, user: int|string}> $authors Authors; `user` is a user ID or an email.
+		 * @param WP_Post                                                               $post    Post.
+		 */
+		return (array) apply_filters( 'wpspg_post_authors', $authors, $post );
+	}
+
+	/**
+	 * Join author names for one line.
+	 *
+	 * @param string[] $names Names.
+	 */
+	private function join_author_names( array $names ): string {
+		$names = array_values( $names );
+		if ( count( $names ) < 2 ) {
+			return (string) ( $names[0] ?? '' );
+		}
+
+		$last = array_pop( $names );
+
+		/* translators: 1: comma separated author names, 2: last author name */
+		return sprintf( __( '%1$s and %2$s', 'wp-social-post-graphics' ), implode( ', ', $names ), $last );
+	}
+
+	/**
+	 * Remote avatar URL for an author without a picture in the media library.
+	 *
+	 * @param int|string $user User ID or email.
+	 */
+	private function get_author_avatar_url( $user ): string {
+		if ( ! $user || ! get_option( 'show_avatars' ) ) {
+			return '';
+		}
+
+		$data = get_avatar_data(
+			$user,
+			array(
+				'size'    => 256,
+				'default' => '404',
+			)
+		);
+
+		return (string) ( $data['url'] ?? '' );
+	}
+
+	/**
+	 * Load an author's picture: media library first, then a local or remote avatar.
+	 *
+	 * @param array{name: string, attachment_id: int, user: int|string} $author Author.
+	 * @return resource|\GdImage|null
+	 */
+	private function load_author_image( array $author ) {
+		if ( $author['attachment_id'] ) {
+			$path  = (string) get_attached_file( $author['attachment_id'] );
+			$image = $this->is_readable_image_path( $path ) ? $this->create_image_from_file( $path ) : null;
+			if ( $image ) {
+				return $image;
+			}
+		}
+
+		$url = $this->get_author_avatar_url( $author['user'] );
+		if ( '' === $url ) {
+			return null;
+		}
+
+		// Avatars stored by a plugin in uploads are read from disk; password-protected sites cannot fetch their own files.
+		$uploads = wp_get_upload_dir();
+		$base    = (string) preg_replace( '#^https?:#i', '', (string) $uploads['baseurl'] );
+		$target  = (string) preg_replace( '#^https?:#i', '', strtok( $url, '?' ) );
+		if ( '' !== $base && 0 === strpos( $target, $base . '/' ) && false === strpos( $target, '..' ) ) {
+			$path  = $uploads['basedir'] . rawurldecode( substr( $target, strlen( $base ) ) );
+			$image = $this->is_readable_image_path( $path ) ? $this->create_image_from_file( $path ) : null;
+
+			return $image ? $image : null;
+		}
+
+		if ( 0 === strpos( $url, '//' ) ) {
+			$url = 'https:' . $url;
+		}
+
+		$response = wp_safe_remote_get(
+			$url,
+			array(
+				'timeout'             => 5,
+				'limit_response_size' => 2 * 1024 * 1024,
+			)
+		);
+		if ( is_wp_error( $response ) || 200 !== (int) wp_remote_retrieve_response_code( $response ) ) {
+			return null;
+		}
+
+		$body = wp_remote_retrieve_body( $response );
+		$size = '' !== $body && function_exists( 'getimagesizefromstring' ) ? @getimagesizefromstring( $body ) : false; // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+		if ( ! $size || $size[0] > 2048 || $size[1] > 2048 ) {
+			return null;
+		}
+
+		$image = @imagecreatefromstring( $body ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+
+		return $image ? $image : null;
+	}
+
+	/**
+	 * Picture URLs for the editor preview; empty string means initials.
+	 *
+	 * @param WP_Post $post Post.
+	 * @return string[]
+	 */
+	private function get_author_preview_avatars( WP_Post $post ): array {
+		$urls = array();
+		foreach ( array_slice( $this->get_post_authors( $post ), 0, 3 ) as $author ) {
+			$url    = $author['attachment_id'] ? (string) wp_get_attachment_image_url( $author['attachment_id'], 'thumbnail' ) : '';
+			$urls[] = $url ? $url : $this->get_author_avatar_url( $author['user'] );
+		}
+
+		return $urls;
+	}
+
+	/**
+	 * Draw the author row: small round avatar(s) followed by the display name(s).
+	 *
+	 * Safe to call from any layout: draws nothing and returns 0 when the post does not ask for it.
+	 *
+	 * @param resource|\GdImage $image     Target image.
+	 * @param WP_Post           $post      Post.
+	 * @param int               $x         Row left.
+	 * @param int               $y         Row top.
+	 * @param int               $max_width Available width.
+	 * @param int               $height    Row height, also the avatar diameter.
+	 * @param string            $font_path Font file, or empty for the built-in font.
+	 * @param int               $color     Text color.
+	 * @return int Width drawn.
+	 */
+	private function draw_author_byline( $image, WP_Post $post, int $x, int $y, int $max_width, int $height, string $font_path, int $color ): int {
+		if ( ! $this->shows_author( $post->ID ) ) {
+			return 0;
+		}
+
+		if ( ! isset( $this->byline_cache[ $post->ID ] ) ) {
+			$this->byline_cache[ $post->ID ] = array();
+			foreach ( $this->get_post_authors( $post ) as $index => $author ) {
+				$this->byline_cache[ $post->ID ][] = array(
+					'name'  => $author['name'],
+					'image' => $index < 3 ? $this->load_author_image( $author ) : null,
+				);
+			}
+		}
+
+		$authors = $this->byline_cache[ $post->ID ];
+		if ( ! $authors ) {
+			return 0;
+		}
+
+		$shown   = array_slice( $authors, 0, 3 );
+		$step    = (int) round( $height * 0.72 );
+		$avatars = $height + $step * ( count( $shown ) - 1 );
+
+		// Drawn right to left so the first author sits on top.
+		foreach ( array_reverse( $shown, true ) as $index => $author ) {
+			$this->draw_round_avatar( $image, $author, $x + $step * $index, $y, $height, $font_path );
+		}
+
+		$gap        = (int) round( $height * 0.27 );
+		$text_width = max( 1, $max_width - $avatars - $gap );
+		$text       = $this->join_author_names( wp_list_pluck( $authors, 'name' ) );
+		$font_size  = max( 12, (int) round( $height * 0.4 ) );
+		$min_size   = max( 10, (int) round( $font_size * 0.75 ) );
+		while ( $font_size > $min_size && $this->measure_text_box( $text, $font_path, $font_size )['width'] > $text_width ) {
+			--$font_size;
+		}
+		$text     = $this->fit_text_to_width( $text, $font_path, $font_size, $text_width );
+		$text_x   = $x + $avatars + $gap;
+		$baseline = $y + (int) round( ( $height + $this->get_text_height( $font_path, $font_size ) ) / 2 );
+		$settings = $this->get_settings();
+
+		if ( ! empty( $settings['title_shadow_enabled'] ) ) {
+			$shadow = $this->allocate_hex_color_alpha( $image, $settings['title_shadow_color'], $this->opacity_to_gd_alpha( absint( $settings['title_shadow_opacity'] ) ) );
+			$this->draw_text_shadow( $image, $text, $text_x, $baseline, $font_size, $shadow, $font_path, absint( $settings['title_shadow_offset'] ), absint( $settings['title_shadow_blur'] ) );
+		}
+		$this->draw_text( $image, $text, $text_x, $baseline, $font_size, $color, $font_path );
+
+		return $avatars + $gap + $this->measure_text_box( $text, $font_path, $font_size )['width'];
+	}
+
+	/**
+	 * Draw one antialiased round avatar with a thin white ring; initials when there is no picture.
+	 *
+	 * @param resource|\GdImage                                $image     Target image.
+	 * @param array{name: string, image: resource|\GdImage|null} $author    Author.
+	 * @param int                                              $x         Left.
+	 * @param int                                              $y         Top.
+	 * @param int                                              $size      Diameter.
+	 * @param string                                           $font_path Font for the initial.
+	 */
+	private function draw_round_avatar( $image, array $author, int $x, int $y, int $size, string $font_path ): void {
+		$square = imagecreatetruecolor( $size, $size );
+		if ( ! $square ) {
+			return;
+		}
+
+		if ( $author['image'] ) {
+			imagefill( $square, 0, 0, imagecolorallocate( $square, 255, 255, 255 ) );
+			$this->copy_fit_width_cropped_image( $square, $author['image'], $size, $size );
+		} else {
+			$settings = $this->get_settings();
+			imagefill( $square, 0, 0, $this->allocate_hex_color( $square, $settings['panel_color'] ) );
+			$initial  = function_exists( 'mb_strtoupper' ) ? mb_strtoupper( mb_substr( $author['name'], 0, 1 ) ) : strtoupper( substr( $author['name'], 0, 1 ) );
+			$font     = max( 10, (int) round( $size * 0.42 ) );
+			$box      = $this->measure_text_box( $initial, $font_path, $font );
+			$this->draw_text( $square, $initial, (int) round( ( $size - $box['width'] ) / 2 ), (int) round( ( $size + $this->get_text_height( $font_path, $font ) ) / 2 ), $font, imagecolorallocate( $square, 255, 255, 255 ), $font_path );
+		}
+
+		$radius = $size / 2;
+		$ring   = max( 2.0, $size * 0.04 );
+		imagealphablending( $image, true );
+		for ( $py = 0; $py < $size; $py++ ) {
+			for ( $px = 0; $px < $size; $px++ ) {
+				$distance = sqrt( ( $px + 0.5 - $radius ) ** 2 + ( $py + 0.5 - $radius ) ** 2 );
+				$coverage = min( 1.0, max( 0.0, $radius - $distance + 0.5 ) );
+				if ( $coverage <= 0 ) {
+					continue;
+				}
+
+				$rgb   = imagecolorat( $square, $px, $py );
+				$white = min( 1.0, max( 0.0, $distance - ( $radius - $ring ) + 0.5 ) );
+				$red   = (int) round( ( ( $rgb >> 16 ) & 0xFF ) * ( 1 - $white ) + 255 * $white );
+				$green = (int) round( ( ( $rgb >> 8 ) & 0xFF ) * ( 1 - $white ) + 255 * $white );
+				$blue  = (int) round( ( $rgb & 0xFF ) * ( 1 - $white ) + 255 * $white );
+				imagesetpixel( $image, $x + $px, $y + $py, imagecolorallocatealpha( $image, $red, $green, $blue, (int) round( 127 * ( 1 - $coverage ) ) ) );
+			}
+		}
+		imagedestroy( $square );
+	}
+
+	/**
 	 * Draw the bundled play icon PNG (white, transparent) tinted to the icon color.
 	 *
 	 * @param resource $image Image resource.
@@ -2791,6 +3158,9 @@ final class Plugin {
 		}
 
 		$this->update_category_badge_override( $post_id, wp_unslash( $_POST['wpspg_category_badge_text'] ?? '' ) );
+		if ( isset( $_POST['wpspg_show_author_submitted'] ) ) {
+			$this->update_show_author( $post_id, wp_unslash( $_POST['wpspg_show_author'] ?? '' ) );
+		}
 		if ( isset( $_POST['wpspg_dimensions_submitted'] ) ) {
 			$this->update_post_dimensions( $post_id, wp_unslash( $_POST['wpspg_dimensions'] ?? array() ) );
 		}
@@ -2823,6 +3193,10 @@ final class Plugin {
 				<?php endforeach; ?>
 			</div>
 			<p class="description"><?php esc_html_e( 'Required one-line subtitle or description for the badge. Use the checkboxes to fill it from post metadata, then edit as needed.', 'wp-social-post-graphics' ); ?></p>
+			<p class="wpspg-author-option">
+				<input type="hidden" name="wpspg_show_author_submitted" value="1" />
+				<label><input type="checkbox" id="wpspg_show_author" name="wpspg_show_author" value="1" <?php checked( $this->shows_author( $post_id ) ); ?> /> <?php esc_html_e( 'Show author (avatar and name)', 'wp-social-post-graphics' ); ?></label>
+			</p>
 			<div class="wpspg-layout-options">
 				<p><strong><?php esc_html_e( 'Layout', 'wp-social-post-graphics' ); ?></strong></p>
 				<input type="hidden" name="wpspg_layout_submitted" value="1" />
@@ -4536,6 +4910,8 @@ final class Plugin {
 			'title'      => $post instanceof WP_Post ? $this->decode_text_for_image( trim( get_the_title( $post ) ) ) : '',
 			'badge'      => $post instanceof WP_Post ? $this->decode_text_for_image( $this->get_category_badge_override( $post_id ) ?: $this->get_post_meta_label( $post ) ) : '',
 			'urlText'    => $url,
+			'authorText' => $post instanceof WP_Post ? $this->join_author_names( wp_list_pluck( $this->get_post_authors( $post ), 'name' ) ) : '',
+			'authorAvatars' => $post instanceof WP_Post ? $this->get_author_preview_avatars( $post ) : array(),
 		);
 	}
 

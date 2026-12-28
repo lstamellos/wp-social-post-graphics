@@ -466,3 +466,12 @@ msgstr ""
 
 msgid "Dark center to light edges horizontal"
 msgstr ""
+
+msgid "Show author (avatar and name)"
+msgstr ""
+
+msgid "Author"
+msgstr ""
+
+msgid "%1$s and %2$s"
+msgstr ""

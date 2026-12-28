@@ -555,3 +555,12 @@ msgstr "Χρησιμοποιείται σε κάθε άρθρο εκτός αν 
 
 msgid "Whole image over blurred fill"
 msgstr "Ολόκληρη εικόνα πάνω σε θολό φόντο"
+
+msgid "Show author (avatar and name)"
+msgstr "Εμφάνιση συντάκτη (avatar και όνομα)"
+
+msgid "Author"
+msgstr "Συντάκτης"
+
+msgid "%1$s and %2$s"
+msgstr "%1$s και %2$s"

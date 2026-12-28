@@ -112,11 +112,49 @@
 		ctx.fillRect(0, 0, w, h);
 	}
 
+	function drawByline(ctx, o, x, y, maxWidth, h, textColor, panel) {
+		var avatars = (o.avatars && o.avatars.length) ? o.avatars : [null];
+		var step = Math.round(h * 0.72);
+		var total = h + step * (avatars.length - 1);
+		var gap = Math.round(h * 0.27);
+		var i;
+		var cx;
+
+		for (i = avatars.length - 1; i >= 0; i--) {
+			cx = x + step * i + h / 2;
+			ctx.save();
+			ctx.beginPath();
+			ctx.arc(cx, y + h / 2, h / 2, 0, Math.PI * 2);
+			ctx.clip();
+			ctx.fillStyle = avatars[i] ? '#ffffff' : panel;
+			ctx.fillRect(cx - h / 2, y, h, h);
+			if (avatars[i]) {
+				drawCover(ctx, avatars[i], cx - h / 2, y, h, h);
+			} else {
+				ctx.fillStyle = '#ffffff';
+				ctx.font = '700 ' + Math.round(h * 0.45) + 'px sans-serif';
+				ctx.textAlign = 'center';
+				ctx.fillText(String(o.author).charAt(0).toUpperCase(), cx, y + h * 0.66);
+				ctx.textAlign = 'start';
+			}
+			ctx.restore();
+			ctx.strokeStyle = '#ffffff';
+			ctx.lineWidth = Math.max(2, h * 0.04);
+			ctx.beginPath();
+			ctx.arc(cx, y + h / 2, h / 2 - ctx.lineWidth / 2, 0, Math.PI * 2);
+			ctx.stroke();
+		}
+
+		ctx.fillStyle = textColor;
+		ctx.font = '400 ' + Math.round(h * 0.53) + 'px sans-serif';
+		ctx.fillText(o.author, x + total + gap, y + h * 0.66, Math.max(1, maxWidth - total - gap));
+	}
+
 	/**
 	 * Render a preview.
 	 *
 	 * @param {HTMLCanvasElement} canvas Target.
-	 * @param {Object} o Options: width, height, safe {top,right,bottom,left}, image, logo, title, badge, urlText, layout, direction, settings.
+	 * @param {Object} o Options: width, height, safe {top,right,bottom,left}, image, logo, title, badge, urlText, author, avatars, layout, direction, settings.
 	 */
 	function render(canvas, o) {
 		var ctx = canvas.getContext('2d');
@@ -245,7 +283,8 @@
 		var footerH = Math.max(o.logo ? Math.max(28, Math.round(H * 0.055)) : 0, urlSize) + Math.max(18, Math.round(H * 0.012));
 		var gap = Math.max(18, Math.round(H * 0.02));
 		var titleTop = badgeTop + badgeH + gap;
-		var titleBottom = Math.max(badgeTop + badgeH + gap, fb - inner - footerH - gap);
+		var bylineH = o.author ? Math.max(44, Math.round(Math.min(W, H) * 0.056)) : 0;
+		var titleBottom = Math.max(badgeTop + badgeH + gap, fb - inner - footerH - gap - (bylineH ? bylineH + gap : 0));
 		var areaH = Math.max(1, titleBottom - titleTop);
 		var lines;
 		var lineH;
@@ -285,6 +324,10 @@
 			y += lineH;
 			ctx.fillText(line, contentLeft, y - titleSize * 0.22, contentWidth);
 		});
+
+		if (bylineH) {
+			drawByline(ctx, o, contentLeft, titleBottom + gap, contentWidth, bylineH, textColor, panel);
+		}
 
 		// Footer: logo and URL.
 		ctx.font = '600 ' + urlSize + 'px sans-serif';

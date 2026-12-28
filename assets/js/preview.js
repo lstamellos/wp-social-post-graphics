@@ -188,6 +188,19 @@
 		ctx.drawImage(c, x, y);
 	}
 
+	/** Heavy blur: draw a tiny copy and scale it up. */
+	function drawSoft(ctx, img, w, h) {
+		var small = document.createElement('canvas');
+		small.width = Math.max(1, Math.round(w / 24));
+		small.height = Math.max(1, Math.round(h / 24));
+		small.getContext('2d').drawImage(img, 0, 0, small.width, small.height);
+		ctx.save();
+		ctx.imageSmoothingQuality = 'high';
+		ctx.filter = 'blur(24px)';
+		ctx.drawImage(small, -48, -48, w + 96, h + 96);
+		ctx.restore();
+	}
+
 	/** White card layout: whole image over its blur, all text on a solid card. */
 	function renderCard(ctx, o) {
 		var s = o.settings || {};
@@ -234,7 +247,7 @@
 			var ph = dim.h * scale;
 			var px = left + (boxW - pw) / 2;
 			var py = top + (boxH - ph) / 2;
-			drawBlurred(ctx, img, 0, 0, W, H);
+			drawSoft(ctx, img, W, H);
 			ctx.save();
 			roundRect(ctx, px, py, pw, ph, 32 * u);
 			ctx.clip();
@@ -242,7 +255,7 @@
 			ctx.restore();
 		}
 
-		ctx.fillStyle = '#ffffff';
+		ctx.fillStyle = rgba('#ffffff', num(s.card_opacity, 100));
 		roundRect(ctx, cardLeft, cardTop, right - cardLeft, bottom - cardTop, 32 * u);
 		ctx.fill();
 		y = cardTop + 44 * u;

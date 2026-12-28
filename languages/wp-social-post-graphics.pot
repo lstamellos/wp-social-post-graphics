@@ -484,3 +484,9 @@ msgstr ""
 
 msgid "Badge and play button color in the white card layout."
 msgstr ""
+
+msgid "Card opacity (%)"
+msgstr ""
+
+msgid "100 is solid white; lower values let the blurred background show through."
+msgstr ""

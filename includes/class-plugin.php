@@ -438,6 +438,13 @@ final class Plugin {
 							<p class="description"><?php esc_html_e( 'Badge and play button color in the white card layout.', 'wp-social-post-graphics' ); ?></p>
 						</td>
 					</tr>
+					<tr class="wpspg-layout-option" data-wpspg-layouts="photo_card">
+						<th scope="row"><label for="wpspg_card_opacity"><?php esc_html_e( 'Card opacity (%)', 'wp-social-post-graphics' ); ?></label></th>
+						<td>
+							<input type="number" min="60" max="100" id="wpspg_card_opacity" name="<?php echo esc_attr( self::OPTION_NAME ); ?>[card_opacity]" value="<?php echo esc_attr( $settings['card_opacity'] ); ?>" class="small-text" />
+							<p class="description"><?php esc_html_e( '100 is solid white; lower values let the blurred background show through.', 'wp-social-post-graphics' ); ?></p>
+						</td>
+					</tr>
 					<tr class="wpspg-layout-option" data-wpspg-layouts="split_panel typographic">
 						<th scope="row"><label for="wpspg_panel_color"><?php esc_html_e( 'Panel color', 'wp-social-post-graphics' ); ?></label></th>
 						<td>
@@ -823,6 +830,7 @@ final class Plugin {
 			array_keys( $this->get_split_direction_options() ),
 			$defaults['split_direction']
 		);
+		$settings['card_opacity']          = $this->sanitize_ranged_absint( $input['card_opacity'] ?? $defaults['card_opacity'], 60, 100 );
 		$settings['typographic_texture']   = ! empty( $input['typographic_texture'] );
 		$settings['typographic_thumbnail'] = ! empty( $input['typographic_thumbnail'] );
 
@@ -1879,7 +1887,7 @@ final class Plugin {
 		$top    = max( $pad, $safe['top'] );
 		$bottom = $height - max( $pad, $safe['bottom'] );
 
-		$this->copy_distorted_blurred_background( $image, $source, $width, $height );
+		$this->copy_soft_background( $image, $source, $width, $height );
 
 		$card_left = $side ? (int) round( $width * 0.47 ) : $left;
 		$inner     = $px( 44 );
@@ -1959,7 +1967,7 @@ final class Plugin {
 		$white = $this->allocate_hex_color( $image, '#ffffff' );
 		$ink   = $this->allocate_hex_color( $image, '#0e1116' );
 		$muted = $this->allocate_hex_color( $image, '#4f5663' );
-		$this->draw_rounded_filled_rectangle( $image, $card_left, $card_top, $right, $bottom, $px( 32 ), $white );
+		$this->draw_card( $image, $card_left, $card_top, $right, $bottom, $px( 32 ), $white, absint( $settings['card_opacity'] ) );
 
 		$accent = array_values( $this->hex_to_rgb( $settings['card_accent_color'] ) );
 		$y      = $card_top + $px( 44 );
@@ -2010,6 +2018,67 @@ final class Plugin {
 		if ( $this->is_video_post( $post ) ) {
 			$this->draw_play_badge( $image, $photo[0] + $photo[2] - $px( 80 ), $photo[1] + $px( 80 ), $px( 108 ), $accent );
 		}
+	}
+
+	/**
+	 * Fill the canvas with a heavily blurred copy of the image, so lettering in it cannot be read
+	 * and does not compete with the card. Blurring a small copy is both stronger and faster.
+	 *
+	 * @param resource $target Target image.
+	 * @param resource $source Source image.
+	 * @param int      $width  Target width.
+	 * @param int      $height Target height.
+	 */
+	private function copy_soft_background( $target, $source, int $width, int $height ): void {
+		$stage = $source;
+
+		foreach ( array( 24 => 8, 8 => 4, 4 => 2 ) as $divisor => $passes ) {
+			$next = imagecreatetruecolor( max( 1, (int) round( $width / $divisor ) ), max( 1, (int) round( $height / $divisor ) ) );
+			if ( ! $next ) {
+				break;
+			}
+			imagecopyresampled( $next, $stage, 0, 0, 0, 0, imagesx( $next ), imagesy( $next ), imagesx( $stage ), imagesy( $stage ) );
+			for ( $i = 0; $i < $passes; $i++ ) {
+				imagefilter( $next, IMG_FILTER_GAUSSIAN_BLUR );
+			}
+			if ( $stage !== $source ) {
+				imagedestroy( $stage );
+			}
+			$stage = $next;
+		}
+
+		imagecopyresampled( $target, $stage, 0, 0, 0, 0, $width, $height, imagesx( $stage ), imagesy( $stage ) );
+		if ( $stage !== $source ) {
+			imagedestroy( $stage );
+		}
+	}
+
+	/**
+	 * Draw the text card, optionally letting the background show through.
+	 *
+	 * @param resource $image   Target image.
+	 * @param int      $x1      Left.
+	 * @param int      $y1      Top.
+	 * @param int      $x2      Right.
+	 * @param int      $y2      Bottom.
+	 * @param int      $radius  Corner radius.
+	 * @param int      $color   Card color.
+	 * @param int      $opacity Opacity in percent.
+	 */
+	private function draw_card( $image, int $x1, int $y1, int $x2, int $y2, int $radius, int $color, int $opacity ): void {
+		$width  = $x2 - $x1 + 1;
+		$height = $y2 - $y1 + 1;
+		$solid  = $opacity < 100 ? imagecreatetruecolor( max( 1, $width ), max( 1, $height ) ) : false;
+		if ( ! $solid ) {
+			$this->draw_rounded_filled_rectangle( $image, $x1, $y1, $x2, $y2, $radius, $color );
+			return;
+		}
+
+		// Draw the card opaque on a copy of what is under it, then blend the copy back.
+		imagecopy( $solid, $image, 0, 0, $x1, $y1, $width, $height );
+		$this->draw_rounded_filled_rectangle( $solid, 0, 0, $width - 1, $height - 1, $radius, $color );
+		imagecopymerge( $image, $solid, $x1, $y1, 0, 0, $width, $height, $opacity );
+		imagedestroy( $solid );
 	}
 
 	/**
@@ -5210,7 +5279,7 @@ final class Plugin {
 	private function get_preview_data( int $post_id ): array {
 		$post     = get_post( $post_id );
 		$settings = $this->get_settings();
-		$keys     = array( 'border_padding', 'border_thickness', 'border_radius', 'border_line_type', 'text_color', 'accent_color', 'card_accent_color', 'panel_color', 'overlay_color', 'overlay_opacity', 'gradient_direction', 'badge_background_color', 'badge_background_opacity', 'badge_background_radius', 'badge_font_size', 'url_font_size', 'title_font_size', 'title_vertical_alignment', 'split_direction', 'image_display_mode', 'typographic_texture', 'typographic_thumbnail' );
+		$keys     = array( 'border_padding', 'border_thickness', 'border_radius', 'border_line_type', 'text_color', 'accent_color', 'card_accent_color', 'card_opacity', 'panel_color', 'overlay_color', 'overlay_opacity', 'gradient_direction', 'badge_background_color', 'badge_background_opacity', 'badge_background_radius', 'badge_font_size', 'url_font_size', 'title_font_size', 'title_vertical_alignment', 'split_direction', 'image_display_mode', 'typographic_texture', 'typographic_thumbnail' );
 		$preview  = array();
 		foreach ( $keys as $key ) {
 			$preview[ $key ] = $settings[ $key ] ?? '';
@@ -5268,6 +5337,7 @@ final class Plugin {
 			'split_direction'           => 'auto',
 			'panel_color'               => '#14315c',
 			'card_accent_color'         => '#00a1b9',
+			'card_opacity'              => 100,
 			'typographic_texture'       => true,
 			'typographic_thumbnail'     => true,
 			'logo_attachment_id'        => 0,

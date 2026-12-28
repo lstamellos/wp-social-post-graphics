@@ -230,7 +230,11 @@
 			});
 		}
 
+		// The studio only opens on a saved post, so it never works from a mix of saved and unsaved content.
 		function openStudio(startTab) {
+			if (post.dirty || post.saving) {
+				return;
+			}
 			tab[1](startTab || 'formats');
 			zoomed[1]('');
 			open[1](true);
@@ -419,10 +423,11 @@
 
 		// The modal sits outside the panel, so it stays open if the sidebar closes (narrow screens).
 		var panel = el(Panel, { className: 'wpspg-editor-sidebar-panel', name: 'wpspg-social-post-graphics', title: t('panelTitle', 'Social Post Graphics') },
-			graphics.length ? el('button', { type: 'button', className: 'wpspg-panel-thumbs', onClick: function () { openStudio('ready'); }, 'aria-label': strings.ready },
+			graphics.length ? el('button', { type: 'button', className: 'wpspg-panel-thumbs', disabled: post.dirty || post.saving, onClick: function () { openStudio('ready'); }, 'aria-label': strings.ready },
 				graphics.slice(0, 4).map(function (graphic) { return el('img', { key: graphic.id, alt: '', src: graphic.thumb }); })
 			) : null,
-			el(Button, { variant: 'primary', className: 'wpspg-panel-open', onClick: function () { openStudio('formats'); } }, strings.open)
+			el(Button, { variant: 'primary', className: 'wpspg-panel-open', disabled: post.dirty || post.saving, onClick: function () { openStudio('formats'); } }, strings.open),
+			post.dirty && !post.saving ? el('p', { className: 'wpspg-editor-help wpspg-panel-unsaved' }, strings.unsaved) : null
 		);
 
 		return el(Fragment, null,

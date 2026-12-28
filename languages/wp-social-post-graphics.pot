@@ -553,3 +553,6 @@ msgstr ""
 
 msgid "Remove slide"
 msgstr ""
+
+msgid "Save the post first to open the studio."
+msgstr ""

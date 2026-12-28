@@ -325,6 +325,15 @@
 	width: 100%;
 }
 
+.wpspg-panel-thumbs:disabled {
+	cursor: default;
+	opacity: 0.5;
+}
+
+.wpspg-panel-unsaved {
+	margin: 8px 0 0;
+}
+
 .wpspg-panel-thumbs img {
 	aspect-ratio: 1;
 	border: 1px solid #dcdcde;

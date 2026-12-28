@@ -642,3 +642,6 @@ msgstr "Τίτλος άρθρου"
 
 msgid "Remove slide"
 msgstr "Αφαίρεση slide"
+
+msgid "Save the post first to open the studio."
+msgstr "Αποθήκευσε πρώτα το άρθρο για να ανοίξει το στούντιο."

@@ -49,7 +49,7 @@ The generator uses a configured custom font path when provided, otherwise it att
 == Changelog ==
 
 = 1.9.0 =
-* Redesigned editor interface: a full-window graphics studio with previews of all formats side by side, a separate carousel tab, and the finished graphics with download buttons. Graphics are generated without leaving the post.
+* Redesigned editor interface: a full-window graphics studio with previews of all formats side by side, a separate carousel tab, and the finished graphics with download buttons. Graphics are generated without leaving the post. The studio opens only when the post has no unsaved changes.
 
 = 1.8.0 =
 * New layout "Whole image + white card", following the new site design: the article image is always shown whole over a blurred copy of itself, and all text sits on a white card. Choose it under Settings, Default layout, or per post.

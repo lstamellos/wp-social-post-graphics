@@ -1171,6 +1171,7 @@ final class Plugin {
 	private function get_studio_strings(): array {
 		return array(
 			'open'            => __( 'Open graphics studio', 'wp-social-post-graphics' ),
+			'unsaved'         => __( 'Save the post first to open the studio.', 'wp-social-post-graphics' ),
 			'formats'         => __( 'Formats', 'wp-social-post-graphics' ),
 			'carousel'        => __( 'Carousel', 'wp-social-post-graphics' ),
 			'ready'           => __( 'Ready', 'wp-social-post-graphics' ),

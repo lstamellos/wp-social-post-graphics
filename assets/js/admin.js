@@ -8,6 +8,8 @@
 		return String(config[key] || fallback).replace('%d', number === undefined ? '' : number);
 	}
 
+	var authorState = { show: !!config.showAuthor };
+
 	function limitBadgeText(value) {
 		var maxLength = parseInt(config.maxBadgeLength || 120, 10);
 		return String(value || '').slice(0, maxLength);
@@ -49,6 +51,7 @@
 		canvas.setAttribute('data-token', token);
 		loadImage(state.imageUrl, function (image) {
 			loadImage(data.logoUrl, function (logo) {
+				loadImages(state.showAuthor ? (data.authorAvatars || []) : [], function (avatars) {
 				if (canvas.getAttribute('data-token') !== token || !window.WPSPGPreview) {
 					return;
 				}
@@ -61,12 +64,29 @@
 					title: state.title || '',
 					badge: state.badge || '',
 					urlText: data.urlText || '',
+					author: state.showAuthor ? (data.authorText || '') : '',
+					avatars: avatars,
 					layout: state.layout || settings.image_display_mode,
 					direction: state.direction || settings.split_direction,
 					settings: settings
 				});
+				});
 			});
 		});
+	}
+
+	function loadImages(urls, callback) {
+		var results = [];
+		(function next(index) {
+			if (index >= urls.length) {
+				callback(results);
+				return;
+			}
+			loadImage(urls[index], function (image) {
+				results.push(image);
+				next(index + 1);
+			});
+		}(0));
 	}
 
 	function effectiveLayout(layout) {
@@ -86,6 +106,7 @@
 			parsedUrl.searchParams.set('category_badge_text', limitBadgeText(badgeText));
 			parsedUrl.searchParams.delete('wpspg_dimensions[]');
 			parsedUrl.searchParams.set('wpspg_dimensions_submitted', '1');
+			parsedUrl.searchParams.set('wpspg_show_author', authorState.show ? '1' : '0');
 			parsedUrl.searchParams.set('wpspg_layout_submitted', '1');
 			parsedUrl.searchParams.set('wpspg_layout', layoutState.layout);
 			parsedUrl.searchParams.set('wpspg_split_direction', layoutState.direction);
@@ -235,7 +256,7 @@
 				if (canvasRef.current) {
 					drawPostPreview(canvasRef.current, props.option, state);
 				}
-			}, [props.option.key, state.layout, state.direction, state.badge, state.title, state.imageUrl]);
+			}, [props.option.key, state.layout, state.direction, state.badge, state.title, state.imageUrl, state.showAuthor]);
 
 			return el('div', { className: 'wpspg-dimension-preview' },
 				state.imageUrl ? null : el('p', { className: 'wpspg-editor-help' }, config.previewNoImageText || 'Set a featured image to see the full preview.'),
@@ -263,6 +284,9 @@
 			var directionChoiceState = useState(layoutState.direction);
 			var directionChoice = directionChoiceState[0];
 			var setDirectionChoice = directionChoiceState[1];
+			var authorChoiceState = useState(authorState.show);
+			var showAuthor = authorChoiceState[0];
+			var setShowAuthor = authorChoiceState[1];
 			var openPreviewState = useState({});
 			var openPreviews = openPreviewState[0];
 			var setOpenPreviews = openPreviewState[1];
@@ -280,6 +304,7 @@
 			var previewState = {
 				layout: layoutChoice,
 				direction: directionChoice,
+				showAuthor: showAuthor,
 				badge: badgeText || (config.previewData && config.previewData.badge) || '',
 				title: editorData.title || (config.previewData && config.previewData.title) || '',
 				imageUrl: editorData.hasImage ? (editorData.imageUrl || (config.previewData && config.previewData.imageUrl) || '') : ''
@@ -289,6 +314,7 @@
 
 			layoutState.layout = layoutChoice;
 			layoutState.direction = directionChoice;
+			authorState.show = showAuthor;
 			generateUrl = urlWithBadgeOptions(config.generateUrl, badgeText, dimensions);
 
 			function syncLayoutMeta(key, value) {
@@ -302,6 +328,11 @@
 			function onLayoutChange(value) {
 				setLayoutChoice(value);
 				syncLayoutMeta(config.layoutMetaKey, value);
+			}
+
+			function onShowAuthorChange(value) {
+				setShowAuthor(value);
+				syncLayoutMeta(config.showAuthorMetaKey, value);
 			}
 
 			function onDirectionChange(value) {
@@ -450,6 +481,13 @@
 						onChange: onDirectionChange
 					}) : null
 				),
+				el(PanelBody, { title: config.authorPanelTitle || 'Author', initialOpen: true },
+					el(CheckboxControl, {
+						checked: showAuthor,
+						label: config.showAuthorLabel || 'Show author (avatar and name)',
+						onChange: onShowAuthorChange
+					})
+				),
 				el(PanelBody, { title: config.badgeTextLabel || 'Badge text', initialOpen: true },
 					el(TextControl, {
 						label: config.badgeTextLabel || 'Badge text',
@@ -585,6 +623,7 @@
 		var directionField = document.querySelector('#wpspg_split_direction_post');
 		var badgeField = document.querySelector('#wpspg_category_badge_text');
 		var titleField = document.querySelector('#title');
+		var authorField = document.querySelector('#wpspg_show_author');
 		var open = {};
 
 		if (!layoutField || !directionField) {
@@ -596,6 +635,7 @@
 			return {
 				layout: layoutField.value,
 				direction: directionField.value,
+				showAuthor: !!(authorField && authorField.checked),
 				badge: (badgeField && badgeField.value) || data.badge || '',
 				title: (titleField && titleField.value) || data.title || '',
 				imageUrl: data.imageUrl || ''
@@ -605,6 +645,7 @@
 		function refresh() {
 			layoutState.layout = layoutField.value;
 			layoutState.direction = directionField.value;
+			authorState.show = !!(authorField && authorField.checked);
 			directionField.closest('.wpspg-split-direction-field').style.display = effectiveLayout(layoutField.value) === 'split_panel' ? '' : 'none';
 			Object.keys(open).forEach(function (key) {
 				if (open[key]) {
@@ -616,6 +657,9 @@
 
 		layoutField.addEventListener('change', refresh);
 		directionField.addEventListener('change', refresh);
+		if (authorField) {
+			authorField.addEventListener('change', refresh);
+		}
 		if (badgeField) {
 			badgeField.addEventListener('input', refresh);
 		}

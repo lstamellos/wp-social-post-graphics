@@ -1089,7 +1089,7 @@
 		}
 
 		var sampleImage = createSampleImage();
-		var settingKeys = ['border_padding', 'border_thickness', 'border_radius', 'border_line_type', 'text_color', 'accent_color', 'panel_color', 'overlay_color', 'overlay_opacity', 'gradient_direction', 'badge_background_color', 'badge_background_opacity', 'badge_background_radius', 'badge_font_size', 'url_font_size', 'title_font_size', 'title_vertical_alignment', 'split_direction', 'image_display_mode'];
+		var settingKeys = ['border_padding', 'border_thickness', 'border_radius', 'border_line_type', 'text_color', 'accent_color', 'card_accent_color', 'card_opacity', 'panel_color', 'overlay_color', 'overlay_opacity', 'gradient_direction', 'badge_background_color', 'badge_background_opacity', 'badge_background_radius', 'badge_font_size', 'url_font_size', 'title_font_size', 'title_vertical_alignment', 'split_direction', 'image_display_mode'];
 
 		function drawPreview() {
 			var selected = dimensionSelect.options[dimensionSelect.selectedIndex];

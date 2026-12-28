@@ -40,12 +40,12 @@
 		ctx.closePath();
 	}
 
-	function size(img) {
+	function imageSize(img) {
 		return { w: img.naturalWidth || img.width || 1, h: img.naturalHeight || img.height || 1 };
 	}
 
 	function drawCover(ctx, img, x, y, w, h) {
-		var s = size(img);
+		var s = imageSize(img);
 		var scale = Math.max(w / s.w, h / s.h);
 		var sw = w / scale;
 		var sh = h / scale;
@@ -53,7 +53,7 @@
 	}
 
 	function drawContain(ctx, img, x, y, w, h) {
-		var s = size(img);
+		var s = imageSize(img);
 		var scale = Math.min(w / s.w, h / s.h);
 		var dw = s.w * scale;
 		var dh = s.h * scale;
@@ -150,6 +150,148 @@
 		ctx.fillText(o.author, x + total + gap, y + h * 0.66, Math.max(1, maxWidth - total - gap));
 	}
 
+	/** A mostly white logo gets its white parts turned dark so it shows on the card. */
+	function drawLogoOnLight(ctx, logo, x, y, w, h) {
+		var c = document.createElement('canvas');
+		var g = c.getContext('2d');
+		var data;
+		var p;
+		var light = [];
+		var visible = 0;
+		var i;
+		c.width = Math.max(1, Math.round(w));
+		c.height = Math.max(1, Math.round(h));
+		g.drawImage(logo, 0, 0, c.width, c.height);
+		try {
+			data = g.getImageData(0, 0, c.width, c.height);
+		} catch (e) {
+			ctx.drawImage(logo, x, y, w, h);
+			return;
+		}
+		p = data.data;
+		for (i = 0; i < p.length; i += 4) {
+			if (p[i + 3] > 55) {
+				visible++;
+				if (Math.min(p[i], p[i + 1], p[i + 2]) > 150 && Math.max(p[i], p[i + 1], p[i + 2]) - Math.min(p[i], p[i + 1], p[i + 2]) < 50) {
+					light.push(i);
+				}
+			}
+		}
+		if (light.length > visible * 0.3) {
+			light.forEach(function (j) {
+				p[j] = 14;
+				p[j + 1] = 17;
+				p[j + 2] = 22;
+			});
+			g.putImageData(data, 0, 0);
+		}
+		ctx.drawImage(c, x, y);
+	}
+
+	/** Heavy blur: draw a tiny copy and scale it up. */
+	function drawSoft(ctx, img, w, h) {
+		var small = document.createElement('canvas');
+		small.width = Math.max(1, Math.round(w / 24));
+		small.height = Math.max(1, Math.round(h / 24));
+		small.getContext('2d').drawImage(img, 0, 0, small.width, small.height);
+		ctx.save();
+		ctx.imageSmoothingQuality = 'high';
+		ctx.filter = 'blur(24px)';
+		ctx.drawImage(small, -48, -48, w + 96, h + 96);
+		ctx.restore();
+	}
+
+	/** White card layout: whole image over its blur, all text on a solid card. */
+	function renderCard(ctx, o) {
+		var s = o.settings || {};
+		var W = o.width;
+		var H = o.height;
+		var safe = o.safe || { top: 0, right: 0, bottom: 0, left: 0 };
+		var img = o.image;
+		var side = W > H * 1.4;
+		var u = Math.min(W, H) / 1080 * (side ? 1.25 : 1);
+		var pad = 36 * u;
+		var left = Math.max(pad, safe.left);
+		var right = W - Math.max(pad, safe.right);
+		var top = Math.max(pad, safe.top);
+		var bottom = H - Math.max(pad, safe.bottom);
+		var cardLeft = side ? W * 0.47 : left;
+		var x = cardLeft + 44 * u;
+		var content = right - 44 * u - x;
+		var accent = hex(s.card_accent_color, '#00a1b9');
+		var badgeH = o.badge ? 56 * u : 0;
+		var bylineH = o.author ? 60 * u : 0;
+		var chrome = 44 * u + badgeH + (badgeH ? 26 * u : 0) + (bylineH ? 88 * u : 0) + (34 + 52 + 36) * u;
+		var preferred = (bottom - top) * (side ? 1 : (H > W * 1.6 ? 0.56 : 0.6));
+		var size = 70 * u;
+		var lines;
+		var cardTop;
+		var y;
+		var i;
+
+		for (; ; size -= 2) {
+			ctx.font = '900 ' + size + 'px sans-serif';
+			lines = wrap(ctx, o.title, content);
+			if (chrome + lines.length * size * 1.2 <= preferred || size <= 44 * u) {
+				break;
+			}
+		}
+		cardTop = side ? top : bottom - chrome - lines.length * size * 1.2;
+
+		if (img) {
+			var boxW = side ? cardLeft - 24 * u - left : right - left;
+			var boxH = side ? bottom - top : cardTop - 24 * u - top;
+			var dim = imageSize(img);
+			var scale = Math.min(boxW / dim.w, boxH / dim.h);
+			var pw = dim.w * scale;
+			var ph = dim.h * scale;
+			var px = left + (boxW - pw) / 2;
+			var py = top + (boxH - ph) / 2;
+			drawSoft(ctx, img, W, H);
+			ctx.save();
+			roundRect(ctx, px, py, pw, ph, 32 * u);
+			ctx.clip();
+			ctx.drawImage(img, px, py, pw, ph);
+			ctx.restore();
+		}
+
+		ctx.fillStyle = rgba('#ffffff', num(s.card_opacity, 100));
+		roundRect(ctx, cardLeft, cardTop, right - cardLeft, bottom - cardTop, 32 * u);
+		ctx.fill();
+		y = cardTop + 44 * u;
+		ctx.textBaseline = 'alphabetic';
+
+		if (o.badge) {
+			ctx.font = '900 ' + 30 * u + 'px sans-serif';
+			var bw = Math.min(content, ctx.measureText(o.badge).width + 48 * u);
+			ctx.fillStyle = rgba(accent, 15);
+			roundRect(ctx, x, y, bw, badgeH, badgeH / 2);
+			ctx.fill();
+			ctx.fillStyle = '#005460';
+			ctx.fillText(o.badge, x + 24 * u, y + 38 * u, bw - 48 * u);
+			y += badgeH + 26 * u;
+		}
+
+		ctx.fillStyle = '#0e1116';
+		ctx.font = '900 ' + size + 'px sans-serif';
+		for (i = 0; i < lines.length; i++) {
+			ctx.fillText(lines[i], x, y + i * size * 1.2 + size * 0.92, content);
+		}
+
+		var footerTop = bottom - 88 * u;
+		if (o.author) {
+			drawByline(ctx, o, x, footerTop - 34 * u - bylineH, content, bylineH, '#0e1116', accent);
+		}
+		ctx.fillStyle = '#4f5663';
+		ctx.font = '400 ' + 32 * u + 'px sans-serif';
+		var url = String(o.urlText || '').replace(/^https?:\/\//i, '').replace(/\/$/, '');
+		ctx.fillText(url, x + content - ctx.measureText(url).width, footerTop + 36 * u);
+		if (o.logo) {
+			var ls = imageSize(o.logo);
+			drawLogoOnLight(ctx, o.logo, x, footerTop, ls.w * (52 * u / ls.h), 52 * u);
+		}
+	}
+
 	/**
 	 * Render a preview.
 	 *
@@ -193,6 +335,11 @@
 		ctx.clearRect(0, 0, W, H);
 		ctx.fillStyle = '#222';
 		ctx.fillRect(0, 0, W, H);
+
+		if (layout === 'photo_card') {
+			renderCard(ctx, o);
+			return;
+		}
 
 		if (layout === 'split_panel') {
 			dir = o.direction || s.split_direction || 'auto';
@@ -338,7 +485,7 @@
 		}
 		if (o.logo) {
 			var lh = Math.max(28, Math.round(H * 0.055));
-			var ls = size(o.logo);
+			var ls = imageSize(o.logo);
 			ctx.drawImage(o.logo, contentLeft, fb - inner - lh, Math.round(ls.w * (lh / ls.h)), lh);
 		}
 	}

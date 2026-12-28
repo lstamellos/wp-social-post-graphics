@@ -564,3 +564,18 @@ msgstr "Συντάκτης"
 
 msgid "%1$s and %2$s"
 msgstr "%1$s και %2$s"
+
+msgid "Whole image + white card (new site design)"
+msgstr "Ολόκληρη εικόνα + λευκή κάρτα (νέο design του site)"
+
+msgid "Card accent color"
+msgstr "Χρώμα έμφασης κάρτας"
+
+msgid "Badge and play button color in the white card layout."
+msgstr "Χρώμα της ετικέτας και του κουμπιού play στη διάταξη με λευκή κάρτα."
+
+msgid "Card opacity (%)"
+msgstr "Αδιαφάνεια κάρτας (%)"
+
+msgid "100 is solid white; lower values let the blurred background show through."
+msgstr "Το 100 είναι συμπαγές λευκό. Με μικρότερη τιμή διακρίνεται το θολό φόντο."

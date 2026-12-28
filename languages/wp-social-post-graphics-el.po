@@ -443,13 +443,13 @@ msgid "Selected logo could not be previewed."
 msgstr ""
 
 msgid "Use post category"
-msgstr ""
+msgstr "Κατηγορία άρθρου"
 
 msgid "Use post tags"
-msgstr ""
+msgstr "Ετικέτες άρθρου"
 
 msgid "Use post date"
-msgstr ""
+msgstr "Ημερομηνία άρθρου"
 
 msgid "Bottom to top"
 msgstr ""
@@ -579,3 +579,66 @@ msgstr "Αδιαφάνεια κάρτας (%)"
 
 msgid "100 is solid white; lower values let the blurred background show through."
 msgstr "Το 100 είναι συμπαγές λευκό. Με μικρότερη τιμή διακρίνεται το θολό φόντο."
+
+msgid "Open graphics studio"
+msgstr "Άνοιγμα στούντιο γραφικών"
+
+msgid "Formats"
+msgstr "Μορφές"
+
+msgid "Carousel"
+msgstr "Carousel"
+
+msgid "Ready"
+msgstr "Έτοιμα"
+
+msgid "Save draft and generate"
+msgstr "Αποθήκευση προσχεδίου και δημιουργία"
+
+msgid "Update post and generate"
+msgstr "Ενημέρωση άρθρου και δημιουργία"
+
+msgid "Saving…"
+msgstr "Αποθήκευση…"
+
+msgid "Generating…"
+msgstr "Δημιουργία…"
+
+msgid "Set a featured image before generating."
+msgstr "Όρισε επιλεγμένη εικόνα πριν τη δημιουργία."
+
+msgid "The post could not be saved, so nothing was generated."
+msgstr "Το άρθρο δεν αποθηκεύτηκε, οπότε δεν δημιουργήθηκε τίποτα."
+
+msgid "Generation failed. Please try again."
+msgstr "Η δημιουργία απέτυχε. Δοκίμασε ξανά."
+
+msgid "Generated %d graphics."
+msgstr "Δημιουργήθηκαν %d γραφικά."
+
+msgid "No graphics yet."
+msgstr "Δεν υπάρχουν γραφικά ακόμη."
+
+msgid "Download"
+msgstr "Λήψη"
+
+msgid "Download all"
+msgstr "Λήψη όλων"
+
+msgid "Open"
+msgstr "Άνοιγμα"
+
+msgid "Open in media library"
+msgstr "Άνοιγμα στη βιβλιοθήκη πολυμέσων"
+
+msgid "Enlarge preview"
+msgstr "Μεγέθυνση προεπισκόπησης"
+
+msgid "← All formats"
+msgstr "← Όλες οι μορφές"
+
+msgid "Post title"
+msgstr "Τίτλος άρθρου"
+
+msgid "Remove slide"
+msgstr "Αφαίρεση slide"

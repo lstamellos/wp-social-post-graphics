@@ -490,3 +490,66 @@ msgstr ""
 
 msgid "100 is solid white; lower values let the blurred background show through."
 msgstr ""
+
+msgid "Open graphics studio"
+msgstr ""
+
+msgid "Formats"
+msgstr ""
+
+msgid "Carousel"
+msgstr ""
+
+msgid "Ready"
+msgstr ""
+
+msgid "Save draft and generate"
+msgstr ""
+
+msgid "Update post and generate"
+msgstr ""
+
+msgid "Saving…"
+msgstr ""
+
+msgid "Generating…"
+msgstr ""
+
+msgid "Set a featured image before generating."
+msgstr ""
+
+msgid "The post could not be saved, so nothing was generated."
+msgstr ""
+
+msgid "Generation failed. Please try again."
+msgstr ""
+
+msgid "Generated %d graphics."
+msgstr ""
+
+msgid "No graphics yet."
+msgstr ""
+
+msgid "Download"
+msgstr ""
+
+msgid "Download all"
+msgstr ""
+
+msgid "Open"
+msgstr ""
+
+msgid "Open in media library"
+msgstr ""
+
+msgid "Enlarge preview"
+msgstr ""
+
+msgid "← All formats"
+msgstr ""
+
+msgid "Post title"
+msgstr ""
+
+msgid "Remove slide"
+msgstr ""

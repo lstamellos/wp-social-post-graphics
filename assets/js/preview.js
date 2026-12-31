@@ -292,6 +292,13 @@
 		}
 	}
 
+	// The editor and get_the_title() hand over text with HTML entities (&amp;), which a canvas draws literally.
+	function decodeEntities(value) {
+		var node = window.document.createElement('textarea');
+		node.innerHTML = String(value || '');
+		return node.value;
+	}
+
 	/**
 	 * Render a preview.
 	 *
@@ -299,6 +306,7 @@
 	 * @param {Object} o Options: width, height, safe {top,right,bottom,left}, image, logo, title, badge, urlText, author, avatars, layout, direction, settings.
 	 */
 	function render(canvas, o) {
+		o = Object.assign({}, o, { title: decodeEntities(o.title), badge: decodeEntities(o.badge) });
 		var ctx = canvas.getContext('2d');
 		var s = o.settings || {};
 		var W = o.width;

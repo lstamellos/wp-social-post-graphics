@@ -4,7 +4,7 @@ Tags: social media, images, open graph, posts, sharing
 Requires at least: 6.0
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 2.0.0
+Stable tag: 2.0.1
 License: GPL-3.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -47,6 +47,10 @@ The plugin can generate Open Graph/Facebook/LinkedIn landscape, X/Twitter landsc
 The generator uses a configured custom font path when provided, otherwise it attempts to locate a font in the active theme before falling back to a server font.
 
 == Changelog ==
+
+= 2.0.1 =
+* Fixed "&" in post titles showing as "&amp;" in the previews, and typographic quotes and dashes showing as codes on generated graphics.
+* "Download all" now downloads one ZIP file instead of one file per graphic.
 
 = 2.0.0 =
 * Redesigned editor interface: a full-window graphics studio with previews of all formats side by side, a separate carousel tab, and the finished graphics with download buttons. Graphics are generated without leaving the post. The studio opens only when the post has no unsaved changes.

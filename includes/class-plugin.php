@@ -181,6 +181,7 @@ final class Plugin {
 		add_action( 'wp_ajax_wpspg_save_logo', array( $this, 'handle_save_logo_request' ) );
 		add_action( 'wp_ajax_wpspg_generate_ajax', array( $this, 'handle_generate_ajax_request' ) );
 		add_action( 'wp_ajax_wpspg_studio_state', array( $this, 'handle_studio_state_request' ) );
+		add_action( 'wp_ajax_wpspg_download_all', array( $this, 'handle_download_all_request' ) );
 		add_action( 'save_post', array( $this, 'save_article_badge_options' ) );
 		add_action( 'transition_post_status', array( $this, 'generate_when_published' ), 10, 3 );
 		add_action( 'wpspg_generate_async', array( $this, 'run_async_generation' ) );
@@ -1292,6 +1293,67 @@ final class Plugin {
 	 */
 	public function handle_studio_state_request(): void {
 		wp_send_json_success( $this->get_studio_state( $this->verify_editor_ajax_request() ) );
+	}
+
+	/**
+	 * Send all generated graphics of a post as one ZIP, so the browser asks where to save only once.
+	 */
+	public function handle_download_all_request(): void {
+		$post_id = absint( $_GET['post_id'] ?? 0 ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+
+		if ( ! $this->current_user_can_generate_for_post( $post_id ) || ! check_ajax_referer( 'wpspg_generate_' . $post_id, 'nonce', false ) ) {
+			wp_die( esc_html__( 'You are not allowed to generate graphics for this post.', 'wp-social-post-graphics' ), '', array( 'response' => 403 ) );
+		}
+
+		$zip_path = $this->create_graphics_zip( $post_id );
+		if ( '' === $zip_path ) {
+			wp_die( esc_html__( 'The ZIP file could not be created.', 'wp-social-post-graphics' ), '', array( 'response' => 500 ) );
+		}
+
+		while ( ob_get_level() ) {
+			ob_end_clean();
+		}
+
+		nocache_headers();
+		header( 'Content-Type: application/zip' );
+		header( 'Content-Disposition: attachment; filename="social-graphics-' . $post_id . '.zip"' );
+		header( 'Content-Length: ' . filesize( $zip_path ) );
+		readfile( $zip_path ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_readfile
+		wp_delete_file( $zip_path );
+		exit;
+	}
+
+	/**
+	 * Pack the generated graphics of a post into a temporary ZIP file.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return string Path of the ZIP, or an empty string when there is nothing to pack or packing failed.
+	 */
+	private function create_graphics_zip( int $post_id ): string {
+		$files = array();
+		foreach ( $this->get_generated_attachment_ids( $post_id ) as $attachment_id ) {
+			$file = get_attached_file( $attachment_id );
+			if ( $file && is_readable( $file ) ) {
+				$files[] = $file;
+			}
+		}
+
+		if ( ! $files ) {
+			return '';
+		}
+
+		require_once ABSPATH . 'wp-admin/includes/file.php';
+		require_once ABSPATH . 'wp-admin/includes/class-pclzip.php';
+
+		$zip_path = wp_tempnam( 'wpspg-graphics.zip' );
+		$zip      = new \PclZip( $zip_path );
+		// The images are already compressed, so they are only stored.
+		if ( ! $zip->create( $files, PCLZIP_OPT_REMOVE_ALL_PATH, PCLZIP_OPT_NO_COMPRESSION ) ) {
+			wp_delete_file( $zip_path );
+			return '';
+		}
+
+		return $zip_path;
 	}
 
 	/**
@@ -5216,10 +5278,7 @@ final class Plugin {
 	 * @param string $text Text that may contain encoded entities.
 	 */
 	private function decode_text_for_image( string $text ): string {
-		if ( function_exists( 'wp_specialchars_decode' ) ) {
-			return wp_specialchars_decode( $text, ENT_QUOTES );
-		}
-
+		// All entities, not only the special characters: wptexturize() turns quotes and dashes into numeric ones.
 		return html_entity_decode( $text, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
 	}
 

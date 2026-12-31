@@ -556,3 +556,6 @@ msgstr ""
 
 msgid "Save the post first to open the studio."
 msgstr ""
+
+msgid "The ZIP file could not be created."
+msgstr ""

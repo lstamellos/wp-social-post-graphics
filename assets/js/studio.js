@@ -86,10 +86,15 @@
 		link.remove();
 	}
 
+	// One ZIP means one save dialog, even in browsers that ask where to save each file.
 	function downloadAll(graphics) {
-		// Spaced out, because browsers drop downloads started in the same tick.
-		graphics.forEach(function (graphic, index) {
-			window.setTimeout(function () { download(graphic); }, index * 400);
+		if (graphics.length === 1) {
+			download(graphics[0]);
+			return;
+		}
+		download({
+			url: config.ajaxUrl + '?action=wpspg_download_all&post_id=' + encodeURIComponent(config.postId) + '&nonce=' + encodeURIComponent(config.generateNonce),
+			file: 'social-graphics-' + config.postId + '.zip'
 		});
 	}
 

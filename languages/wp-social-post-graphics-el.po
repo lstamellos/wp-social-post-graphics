@@ -645,3 +645,6 @@ msgstr "Αφαίρεση slide"
 
 msgid "Save the post first to open the studio."
 msgstr "Αποθήκευσε πρώτα το άρθρο για να ανοίξει το στούντιο."
+
+msgid "The ZIP file could not be created."
+msgstr "Δεν ήταν δυνατή η δημιουργία του αρχείου ZIP."
